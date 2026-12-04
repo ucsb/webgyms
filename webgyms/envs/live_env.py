@@ -24,6 +24,7 @@ from gymnasium import spaces
 from webgyms.browser import Browser
 from webgyms.actions import ActionSpace, BASIC, DESKTOP, MOBILE
 from webgyms.tasks.live import LiveTaskLoader, LiveTask
+from webgyms.rewards import EmbeddingReward, RuleReward
 
 PRESS_KEYS = ["Enter", "Tab", "Escape", "Backspace", "Delete",
               "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]
@@ -50,6 +51,7 @@ class WebLiveEnv(gymnasium.Env):
         site: Optional[str] = None,
         difficulty: Optional[int] = None,
         profile_dir: Optional[str] = None,
+        reward_mode: str = "embedding",  # "embedding" | "rule" | "both"
     ):
         super().__init__()
         self.viewport = viewport
@@ -58,6 +60,9 @@ class WebLiveEnv(gymnasium.Env):
         self.obs_mode = obs_mode
         self._site_filter = site
         self._difficulty_filter = difficulty
+        self.reward_mode = reward_mode
+        self._embedding_reward = EmbeddingReward() if reward_mode in ("embedding", "both") else None
+        self._rule_reward = RuleReward() if reward_mode in ("rule", "both") else None
 
         if isinstance(action_set, str):
             self.actions = {"basic": BASIC, "desktop": DESKTOP, "mobile": MOBILE}[action_set]
@@ -113,6 +118,12 @@ class WebLiveEnv(gymnasium.Env):
         self._before_url = self._browser.url
 
         obs = self._observe()
+
+        # Initialize embedding reward with the goal
+        if self._embedding_reward:
+            self._embedding_reward.set_goal(self._task.instruction)
+            self._embedding_reward.set_state(obs.get("text", ""))
+
         info = {
             "task": self._task.instruction,
             "site": self._task.site_name,
@@ -165,16 +176,41 @@ class WebLiveEnv(gymnasium.Env):
         except Exception:
             pass
 
-        # Verify task
+        # Compute reward
         obs = self._observe()
         after_url = self._browser.url
         page_text = obs.get("text", "")
-        reward, evidence = self._loader.verify_task(
-            self._task, self._before_url, after_url, page_text=page_text,
-        )
 
-        terminated = reward >= 1.0 or name == "done"
+        reward = 0.0
+        evidence = ""
+        reward_info = {}
+
+        # Embedding reward: dense, shaped signal based on goal similarity
+        if self._embedding_reward:
+            embed_reward, embed_info = self._embedding_reward.step(page_text)
+            reward += embed_reward
+            reward_info["embedding"] = embed_info
+            evidence = f"sim={embed_info['similarity']} delta={embed_info['delta']}"
+
+        # Rule reward: binary check (bonus on top of embedding)
+        if self._rule_reward:
+            rule_reward, rule_evidence = self._rule_reward.compute(
+                self._task.verify, self._before_url, after_url, page_text=page_text,
+            )
+            if rule_reward > 0:
+                reward += rule_reward
+                evidence += f" | {rule_evidence}"
+            reward_info["rule"] = {"reward": rule_reward, "evidence": rule_evidence}
+
+        # Terminal check
+        completed = (self._embedding_reward and self._embedding_reward.is_complete(0.85)) or \
+                    (self._rule_reward and reward_info.get("rule", {}).get("reward", 0) >= 1.0)
+        terminated = completed or name == "done"
         truncated = self._step_count >= self.max_steps
+
+        # Small penalty per step to encourage efficiency (like CartPole's implicit time pressure)
+        if not terminated:
+            reward -= 0.01
 
         info = {
             "action": name,
@@ -182,6 +218,7 @@ class WebLiveEnv(gymnasium.Env):
             "task": self._task.instruction,
             "url": after_url,
             "evidence": evidence,
+            "reward_info": reward_info,
         }
 
         return obs, reward, terminated, truncated, info

@@ -29,6 +29,7 @@ dependencies = [
 dev = ["pytest", "ruff"]
 record = ["imageio[ffmpeg]"]
 trl = ["trl>=1.0", "transformers", "peft", "datasets"]
+embedding = ["sentence-transformers>=2.0"]
 
 [project.urls]
 Homepage = "https://github.com/naveenmysore/webgyms"
