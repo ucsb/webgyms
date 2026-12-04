@@ -27,7 +27,6 @@ class LiveTask:
     instruction: str
     verify: dict
     difficulty: int
-    actions_needed: list[str]
     substitutions: dict[str, str]  # what was filled in: {"word": "penguin", ...}
 
 
@@ -98,7 +97,6 @@ class LiveTaskLoader:
             instruction=instruction,
             verify=verify,
             difficulty=task_data["difficulty"],
-            actions_needed=task_data["actions_needed"],
             substitutions=subs,
         )
 

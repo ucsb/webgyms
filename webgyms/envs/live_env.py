@@ -118,7 +118,6 @@ class WebLiveEnv(gymnasium.Env):
             "site": self._task.site_name,
             "url": self._task.url,
             "difficulty": self._task.difficulty,
-            "actions_needed": self._task.actions_needed,
         }
         return obs, info
 
