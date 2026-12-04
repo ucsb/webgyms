@@ -23,6 +23,7 @@ from gymnasium import spaces
 
 from webgyms.browser import Browser
 from webgyms.actions import ActionSpace, BASIC, DESKTOP, MOBILE
+from webgyms.spaces import WebActionSpace
 from webgyms.tasks.live import LiveTaskLoader, LiveTask
 from webgyms.rewards import EmbeddingReward, RuleReward
 
@@ -90,12 +91,7 @@ class WebLiveEnv(gymnasium.Env):
             obs_dict["url"] = spaces.Text(max_length=2048)
         self.observation_space = spaces.Dict(obs_dict)
 
-        self.action_space = spaces.Dict({
-            "type": spaces.Discrete(self.actions.n),
-            "x": spaces.Discrete(W),
-            "y": spaces.Discrete(H),
-            "text": spaces.Text(min_length=0, max_length=500),
-        })
+        self.action_space = WebActionSpace(self.actions, W, H)
 
     def reset(self, *, seed=None, options=None) -> tuple[dict, dict]:
         super().reset(seed=seed, options=options)

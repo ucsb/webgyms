@@ -23,6 +23,7 @@ from gymnasium import spaces
 
 from webgyms.browser import Browser
 from webgyms.actions import ActionSpace, BASIC, DESKTOP, MOBILE
+from webgyms.spaces import WebActionSpace
 from webgyms.tasks.server import FixtureServer
 from webgyms.tasks.generators import (
     Task, click_task, type_task, search_task, nav_task, curriculum,
@@ -86,12 +87,7 @@ class WebTaskEnv(gymnasium.Env):
         #   type indexes into self.actions[i]
         #   x, y: pixel coordinates (for spatial actions)
         #   text: content for text actions
-        self.action_space = spaces.Dict({
-            "type": spaces.Discrete(self.actions.n),
-            "x": spaces.Discrete(W),
-            "y": spaces.Discrete(H),
-            "text": spaces.Text(min_length=0, max_length=500),
-        })
+        self.action_space = WebActionSpace(self.actions, W, H)
 
         self._browser: Optional[Browser] = None
         self._server: Optional[FixtureServer] = None
