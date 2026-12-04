@@ -24,6 +24,7 @@ from gymnasium import spaces
 from webgyms.browser import Browser
 from webgyms.actions import ActionSpace, BASIC, DESKTOP, MOBILE
 from webgyms.spaces import WebActionSpace
+from webgyms.schema import parse_action, action_schema_prompt
 from webgyms.tasks.server import FixtureServer
 from webgyms.tasks.generators import (
     Task, click_task, type_task, search_task, nav_task, curriculum,
@@ -75,6 +76,9 @@ class WebTaskEnv(gymnasium.Env):
             self.actions = action_set
 
         W, H = viewport
+        # Schema prompt — given to the model so it knows the output format
+        self.schema_prompt = action_schema_prompt(self.actions)
+
         obs_dict = {"cursor": spaces.Box(0.0, 1.0, shape=(2,), dtype=np.float32)}
         if obs_mode in ("vision", "both"):
             obs_dict["screenshot"] = spaces.Box(0, 255, shape=(H, W, 3), dtype=np.uint8)
@@ -129,6 +133,7 @@ class WebTaskEnv(gymnasium.Env):
             "task": self._task.instruction,
             "difficulty": self._task.difficulty,
             "env_id": self._task.env_id,
+            "schema": self.schema_prompt,
         }
         return obs, info
 
@@ -137,16 +142,21 @@ class WebTaskEnv(gymnasium.Env):
         Execute one step.
 
         Args:
-            action: dict with keys:
-                type (int): 0=click, 1=type, 2=press, 3=scroll, 4=done
-                x (int): pixel x coordinate
-                y (int): pixel y coordinate
-                text (str): content for type/press/done actions
+            action: either
+                - dict: {"type": int, "x": int, "y": int, "text": str}
+                - str:  raw JSON from the model, e.g.
+                        '{"action": "click", "params": {"x": 640, "y": 400}}'
+                        The env parses it using the action schema.
 
         Returns:
             Standard Gymnasium (obs, reward, terminated, truncated, info) tuple.
         """
         self._step_count += 1
+
+        # Accept raw model JSON string — env handles parsing
+        if isinstance(action, str):
+            action = parse_action(action, self.actions, self.viewport)
+
         action_id = int(action["type"])
         x = int(action.get("x", 0))
         y = int(action.get("y", 0))
