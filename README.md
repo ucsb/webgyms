@@ -7,33 +7,79 @@ Vision-first. Demonstration-driven. Built on Gymnasium + Playwright.
 ```python
 import webgyms
 
-env = webgyms.make("WebBrowse-v0")
-obs, info = env.reset(task="Search Google for 'reinforcement learning'")
+env = webgyms.make("WebClick-v0")
+obs, info = env.reset()
 
-for step in range(20):
-    action = agent.act(obs)          # your model decides from the screenshot
+for step in range(10):
+    action = agent.act(obs)
     obs, reward, done, _, info = env.step(action)
     if done:
         break
 ```
 
-## Why WebGyms?
+## Environment Groups
 
-| Feature | WebGyms | BrowserGym | WebGym (MS) |
+Like Gymnasium has Classic Control, MuJoCo, and Atari — WebGyms organizes environments by complexity:
+
+### 🎯 Click Control — *Simple targeting tasks (like CartPole)*
+
+| Environment | Task | Reward | Max Steps |
 |---|---|---|---|
-| **Observation** | Screenshot pixels only | DOM + AXTree + screenshot | DOM-heavy |
-| **Actions** | Pixel coordinates | Element IDs (bid) | Element selectors |
-| **Demonstrations** | Built-in recording | No | No |
-| **Training loop** | Record → Clone → RL | Eval only | Eval only |
-| **Browser** | Real Chromium (Playwright) | Playwright | Playwright |
+| `WebClick-v0` | Click a named button | +1 on hit | 5 |
+| `WebType-v0` | Type text into form fields | +1 when all fields correct | 15 |
 
-## Core Idea
+### 🧭 Navigation — *Multi-step browsing (like MuJoCo locomotion)*
 
-Agents should learn to use a browser **the way humans do** — by looking at the screen and clicking where things are. No DOM parsing, no CSS selectors, no accessibility trees.
+| Environment | Task | Reward | Max Steps |
+|---|---|---|---|
+| `WebNav-v0` | Navigate a multi-page site | +1 at target page | 10 |
+| `WebSearch-v0` | Search and find information | +1 when target found | 15 |
 
-1. **Record** — You demonstrate tasks, we capture `(screenshot, action, screenshot)` pairs
-2. **Clone** — Behavioral cloning warm-starts your model from demonstrations
-3. **Train** — RL fine-tunes on live browser interactions with visual reward
+### 🌍 Open-Ended — *Live web, no built-in reward (like Montezuma's Revenge)*
+
+| Environment | Task | Reward | Max Steps |
+|---|---|---|---|
+| `WebBrowse-v0` | Any URL, any task | User-defined | 50 |
+| `WebDemo-v0` | Human demonstration recording | — | — |
+
+### 🤖 TRL Integration — *Direct HuggingFace TRL training*
+
+| Environment | Task | Interface |
+|---|---|---|
+| `WebBrowseTask` | Open-ended with tool calling | `environment_factory` |
+| `WebSearchTask` | Search engine tasks | `environment_factory` |
+| `WebFormTask` | Form filling tasks | `environment_factory` |
+
+## Observation Modes
+
+Supports both **VLMs** (vision-language models) and **text-only LLMs**:
+
+```python
+# VLM — screenshot pixels (default)
+env = webgyms.make("WebClick-v0", obs_mode="vision")
+# obs["screenshot"] = np.array(800, 1280, 3)
+
+# LLM — page text
+env = webgyms.make("WebClick-v0", obs_mode="text")
+# obs["text"] = "Click the Submit button..."
+
+# Both
+env = webgyms.make("WebClick-v0", obs_mode="both")
+# obs["screenshot"] + obs["text"]
+```
+
+## Action Space
+
+```python
+{
+    "type": 0,          # 0=click, 1=type, 2=press, 3=scroll, 4=done
+    "x": 450,           # screenshot pixel x
+    "y": 320,           # screenshot pixel y
+    "text": "",         # for type/press actions
+}
+```
+
+No element IDs. No CSS selectors. Just pixels — like a human.
 
 ## Quick Start
 
@@ -42,56 +88,44 @@ pip install webgyms
 playwright install chromium
 ```
 
-## Environments
-
-| Environment | Description |
-|---|---|
-| `WebBrowse-v0` | Open-ended browsing — any URL, any task |
-| `WebSearch-v0` | Search engine tasks (Google, Bing, DuckDuckGo) |
-| `WebForm-v0` | Form filling on real websites |
-| `WebNavigate-v0` | Multi-page navigation and information gathering |
-| `WebDemo-v0` | Human demonstration recording mode |
-
-## Action Space
-
 ```python
-{
-    "type": "click",       # click | type | press | scroll | open | wait | done
-    "x": 450,              # screenshot pixel x
-    "y": 320,              # screenshot pixel y
-    "text": "",            # for type/press actions
-}
+import webgyms
+
+# Like CartPole — a simple task with clear reward
+env = webgyms.make("WebClick-v0")
+obs, info = env.reset()
+print(f"Task: {info['task']}")  # "Click the Submit button."
+
+obs, reward, done, _, _ = env.step({"type": 0, "x": 640, "y": 400})
+print(f"Reward: {reward}")  # 1.0 if hit, 0.0 if miss
+env.close()
 ```
 
-No element IDs. No CSS selectors. Just pixels — like a human.
-
-## Observation Space
+## Render Modes
 
 ```python
-{
-    "screenshot": np.array(H, W, 3),  # RGB pixels — what the agent sees
-    "cursor": (0.35, 0.25),           # normalized cursor position
-    "url": "https://...",             # current page URL
-}
+# Headless — fastest, for training
+env = webgyms.make("WebClick-v0")
+
+# Watch the agent — opens a Chrome window
+env = webgyms.make("WebClick-v0", render_mode="human")
+
+# Get pixels — for video recording
+env = webgyms.make("WebClick-v0", render_mode="rgb_array")
 ```
 
-No DOM. No accessibility tree. Just the screen — like a human.
-
-## Record Demonstrations
+## Train with Stable-Baselines3
 
 ```python
-env = webgyms.make("WebDemo-v0")
-env.reset()
-env.start_recording()
+from stable_baselines3 import PPO
+import webgyms
 
-# ... you browse manually, every action is captured ...
-
-env.save_demonstration("my_task.jsonl")
+env = webgyms.make("WebClick-v0")
+model = PPO("MultiInputPolicy", env, verbose=1)
+model.learn(total_timesteps=10_000)
 ```
 
 ## Train with TRL (GRPO)
-
-Plug directly into HuggingFace TRL — the model calls browser tools and learns from rewards:
 
 ```python
 from trl import GRPOTrainer, GRPOConfig
@@ -105,11 +139,30 @@ trainer = GRPOTrainer(
 trainer.train()
 ```
 
-The model sees the browser as tools: `click(x, y)`, `type_text(text)`, `press_key(key)`, `scroll(x, y, delta_y)`, `open_url(url)`, `done(result)`. GRPO optimizes from task completion rewards.
+## Record Demonstrations
 
-Also compatible with:
-- **Gymnasium** — `env = webgyms.make("WebBrowse-v0")` for stable-baselines3, CleanRL
-- **Custom loops** — use `WebBrowseEnv` directly for any RL framework
+```python
+env = webgyms.make("WebDemo-v0")
+env.reset(options={"task": "Search for cats"})
+env.unwrapped.start_recording()
+
+# ... demonstrate the task ...
+
+env.unwrapped.save_demonstration("demos/search.jsonl")
+env.unwrapped.save_trace("demos/search_trace.zip")  # Playwright trace
+```
+
+## Self-Hosted Fixtures
+
+Task environments use deterministic HTML fixtures served on localhost — no internet dependency, fully reproducible, randomized on each `reset()`.
+
+```python
+from webgyms.tasks.generators import curriculum
+
+tasks = curriculum(num_tasks=1000, seed=42)
+# 250 click tasks + 250 type tasks + 250 search tasks + 250 nav tasks
+# Mixed difficulty (easy/medium/hard)
+```
 
 ## License
 

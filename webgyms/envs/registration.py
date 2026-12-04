@@ -1,4 +1,4 @@
-"""Environment registry — webgyms.make("WebBrowse-v0")."""
+"""Environment registry — webgyms.make("WebClick-v0")."""
 
 import gymnasium
 
@@ -9,14 +9,17 @@ def _register_all():
     global _REGISTERED
     if _REGISTERED:
         return
+
+    # Task environments (self-hosted fixtures, deterministic reward)
+    gymnasium.register(id="WebClick-v0", entry_point="webgyms.envs.task_env:WebClickEnv")
+    gymnasium.register(id="WebType-v0", entry_point="webgyms.envs.task_env:WebTypeEnv")
+    gymnasium.register(id="WebSearch-v0", entry_point="webgyms.envs.task_env:WebSearchEnv")
+    gymnasium.register(id="WebNav-v0", entry_point="webgyms.envs.task_env:WebNavEnv")
+
+    # Open-ended environments (live web, no built-in reward)
     gymnasium.register(id="WebBrowse-v0", entry_point="webgyms.envs.browse:WebBrowseEnv")
-    gymnasium.register(id="WebSearch-v0", entry_point="webgyms.envs.browse:WebBrowseEnv",
-                       kwargs={"default_url": "https://www.google.com"})
-    gymnasium.register(id="WebForm-v0", entry_point="webgyms.envs.browse:WebBrowseEnv",
-                       kwargs={"default_url": "https://httpbin.org/forms/post"})
-    gymnasium.register(id="WebNavigate-v0", entry_point="webgyms.envs.browse:WebBrowseEnv",
-                       kwargs={"default_url": "https://en.wikipedia.org"})
     gymnasium.register(id="WebDemo-v0", entry_point="webgyms.envs.demo:WebDemoEnv")
+
     _REGISTERED = True
 
 
