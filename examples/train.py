@@ -63,18 +63,19 @@ class LLMPolicy:
         )
         text = self.tokenizer.decode(out[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True)
 
+        # Parse whatever the model produced — no fallback to random.
+        # Bad output → bad reward → gradient corrects the policy.
         line = text.strip().split("\n")[0]
         nums = re.findall(r"\d+", line)
         words = re.findall(r'"([^"]*)"', line) or re.findall(r"'([^']*)'", line)
 
-        if len(nums) >= 3:
-            return {
-                "type": int(nums[0]) % actions.n,
-                "x": int(nums[1]) % env.unwrapped.viewport[0],
-                "y": int(nums[2]) % env.unwrapped.viewport[1],
-                "text": words[0] if words else "",
-            }
-        return env.action_space.sample()
+        W, H = env.unwrapped.viewport
+        return {
+            "type": int(nums[0]) % actions.n if nums else 0,
+            "x": int(nums[1]) % W if len(nums) > 1 else 0,
+            "y": int(nums[2]) % H if len(nums) > 2 else 0,
+            "text": words[0] if words else "",
+        }
 
 
 # ─────────────────────────────────────────────────
