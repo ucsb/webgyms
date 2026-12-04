@@ -35,14 +35,14 @@ def test_make_demo():
     env = webgyms.make("WebDemo-v0", headless=True)
     obs, info = env.reset(options={"task": "test task", "url": "about:blank"})
 
-    env.start_recording()
+    env.unwrapped.start_recording()
     env.step({"type": 0, "x": 50, "y": 50})
     env.step({"type": 1, "text": "test"})
-    assert env.num_recorded == 2
+    assert env.unwrapped.num_recorded == 2
 
-    env.stop_recording()
+    env.unwrapped.stop_recording()
     env.step({"type": 0, "x": 100, "y": 100})
-    assert env.num_recorded == 2  # stopped, no new recording
+    assert env.unwrapped.num_recorded == 2  # stopped, no new recording
 
     env.close()
 

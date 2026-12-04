@@ -89,6 +89,28 @@ env.start_recording()
 env.save_demonstration("my_task.jsonl")
 ```
 
+## Train with TRL (GRPO)
+
+Plug directly into HuggingFace TRL — the model calls browser tools and learns from rewards:
+
+```python
+from trl import GRPOTrainer, GRPOConfig
+from webgyms import WebBrowseTask
+
+trainer = GRPOTrainer(
+    model="Qwen/Qwen2.5-0.5B-Instruct",
+    args=GRPOConfig(max_steps=1000, max_tool_calling_iterations=10),
+    environment_factory=WebBrowseTask,
+)
+trainer.train()
+```
+
+The model sees the browser as tools: `click(x, y)`, `type_text(text)`, `press_key(key)`, `scroll(x, y, delta_y)`, `open_url(url)`, `done(result)`. GRPO optimizes from task completion rewards.
+
+Also compatible with:
+- **Gymnasium** — `env = webgyms.make("WebBrowse-v0")` for stable-baselines3, CleanRL
+- **Custom loops** — use `WebBrowseEnv` directly for any RL framework
+
 ## License
 
 MIT
