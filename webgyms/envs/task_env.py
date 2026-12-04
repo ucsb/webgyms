@@ -22,33 +22,32 @@ import numpy as np
 from gymnasium import spaces
 
 from webgyms.browser import Browser
+from webgyms.actions import ActionSpace, BASIC, DESKTOP, MOBILE
 from webgyms.tasks.server import FixtureServer
 from webgyms.tasks.generators import (
     Task, click_task, type_task, search_task, nav_task, curriculum,
 )
+
+PRESS_KEYS = ["Enter", "Tab", "Escape", "Backspace", "Delete",
+              "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]
 
 
 class WebTaskEnv(gymnasium.Env):
     """
     Base task environment — like CartPole but for the browser.
 
-    Observation: RGB screenshot.
-    Actions: click(x,y), type(text), press(key), scroll, done.
+    Observation: screenshot (VLM) or page text (LLM).
+    Actions: standardized from webgyms.actions registry.
     Reward: from the fixture's __webgyms_check() JS function.
+
+    Action subsets:
+        action_set="basic"   → click, type, press, scroll, open_url, done
+        action_set="desktop" → all mouse + keyboard + scroll + browser + screen
+        action_set="mobile"  → all touch + keyboard + scroll + browser + screen
+        action_set=ActionSpace(names=["click", "type", "done"])  → custom
     """
 
     metadata = {"render_modes": ["human", "rgb_array"]}
-
-    # Action types
-    CLICK = 0
-    TYPE = 1
-    PRESS = 2
-    SCROLL = 3
-    DONE = 4
-
-    ACTION_NAMES = ["click", "type", "press", "scroll", "done"]
-    PRESS_KEYS = ["Enter", "Tab", "Escape", "Backspace", "Delete",
-                  "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]
 
     def __init__(
         self,
@@ -58,6 +57,7 @@ class WebTaskEnv(gymnasium.Env):
         max_steps: int = 20,
         render_mode: Optional[str] = None,
         obs_mode: str = "vision",  # "vision" (VLM) | "text" (LLM) | "both"
+        action_set: str | ActionSpace = "basic",  # "basic" | "desktop" | "mobile" | ActionSpace
     ):
         super().__init__()
         self._task_gen = task_generator or click_task
@@ -66,6 +66,12 @@ class WebTaskEnv(gymnasium.Env):
         self.max_steps = max_steps
         self.render_mode = render_mode
         self.obs_mode = obs_mode
+
+        # Standardized action set from registry
+        if isinstance(action_set, str):
+            self.actions = {"basic": BASIC, "desktop": DESKTOP, "mobile": MOBILE}[action_set]
+        else:
+            self.actions = action_set
 
         W, H = viewport
         obs_dict = {"cursor": spaces.Box(0.0, 1.0, shape=(2,), dtype=np.float32)}
@@ -76,11 +82,15 @@ class WebTaskEnv(gymnasium.Env):
             obs_dict["url"] = spaces.Text(max_length=2048)
         self.observation_space = spaces.Dict(obs_dict)
 
+        # Action: {"type": int, "x": int, "y": int, "text": str}
+        #   type indexes into self.actions[i]
+        #   x, y: pixel coordinates (for spatial actions)
+        #   text: content for text actions
         self.action_space = spaces.Dict({
-            "type": spaces.Discrete(5),
-            "x": spaces.Box(0, W - 1, shape=(), dtype=np.int32),
-            "y": spaces.Box(0, H - 1, shape=(), dtype=np.int32),
-            "text": spaces.Text(max_length=500),
+            "type": spaces.Discrete(self.actions.n),
+            "x": spaces.Discrete(W),
+            "y": spaces.Discrete(H),
+            "text": spaces.Text(min_length=0, max_length=500),
         })
 
         self._browser: Optional[Browser] = None
@@ -126,53 +136,143 @@ class WebTaskEnv(gymnasium.Env):
         }
         return obs, info
 
-    def step(self, action: dict) -> tuple[dict, float, bool, bool, dict]:
+    def step(self, action) -> tuple[dict, float, bool, bool, dict]:
+        """
+        Execute one step.
+
+        Args:
+            action: dict with keys:
+                type (int): 0=click, 1=type, 2=press, 3=scroll, 4=done
+                x (int): pixel x coordinate
+                y (int): pixel y coordinate
+                text (str): content for type/press/done actions
+
+        Returns:
+            Standard Gymnasium (obs, reward, terminated, truncated, info) tuple.
+        """
         self._step_count += 1
-        action_type = int(action.get("type", self.CLICK))
+        action_id = int(action["type"])
         x = int(action.get("x", 0))
         y = int(action.get("y", 0))
         text = str(action.get("text", ""))
+        action_def = self.actions[action_id]
+        name = action_def.name
+        W, H = self.viewport
 
-        # Execute action
-        if action_type == self.CLICK:
+        # Execute action — the env handles all dispatch, not the policy
+        if name == "click":
             self._run(self._browser.click(x, y))
-            W, H = self.viewport
             self._cursor = np.array([x / W, y / H], dtype=np.float32)
             self._run(asyncio.sleep(0.2))
-
-        elif action_type == self.TYPE:
-            self._run(self._browser.type_text(text))
-
-        elif action_type == self.PRESS:
-            key = text if text in self.PRESS_KEYS else "Enter"
+        elif name == "double_click":
+            self._run(self._browser.page.mouse.dblclick(x, y))
+            self._cursor = np.array([x / W, y / H], dtype=np.float32)
+        elif name == "right_click":
+            self._run(self._browser.page.mouse.click(x, y, button="right"))
+            self._cursor = np.array([x / W, y / H], dtype=np.float32)
+        elif name == "mouse_move":
+            self._run(self._browser.page.mouse.move(x, y))
+            self._cursor = np.array([x / W, y / H], dtype=np.float32)
+        elif name == "drag":
+            to_x, to_y = int(action.get("to_x", x)), int(action.get("to_y", y))
+            self._run(self._browser.page.mouse.move(x, y))
+            self._run(self._browser.page.mouse.down())
+            self._run(self._browser.page.mouse.move(to_x, to_y, steps=10))
+            self._run(self._browser.page.mouse.up())
+            self._cursor = np.array([to_x / W, to_y / H], dtype=np.float32)
+        elif name == "type":
+            if text:
+                self._run(self._browser.type_text(text))
+        elif name == "press":
+            key = text if text in PRESS_KEYS else "Enter"
             self._run(self._browser.press_key(key))
             self._run(asyncio.sleep(0.2))
-
-        elif action_type == self.SCROLL:
+        elif name == "hotkey":
+            if text:
+                self._run(self._browser.press_key(text))
+        elif name == "clear":
+            self._run(self._browser.select_all_and_replace(""))
+        elif name == "select_all":
+            self._run(self._browser.press_key("ControlOrMeta+a"))
+        elif name == "copy":
+            self._run(self._browser.press_key("ControlOrMeta+c"))
+        elif name == "paste":
+            self._run(self._browser.press_key("ControlOrMeta+v"))
+        elif name == "cut":
+            self._run(self._browser.press_key("ControlOrMeta+x"))
+        elif name == "undo":
+            self._run(self._browser.press_key("ControlOrMeta+z"))
+        elif name == "scroll":
             delta = int(text) if text.lstrip("-").isdigit() else 300
             self._run(self._browser.scroll(x, y, delta))
-
-        elif action_type == self.DONE:
+        elif name == "scroll_horizontal":
+            delta = int(text) if text.lstrip("-").isdigit() else 300
+            self._run(self._browser.page.mouse.move(x, y))
+            self._run(self._browser.page.mouse.wheel(delta, 0))
+        elif name in ("tap", "swipe_up", "swipe_down", "swipe_left", "swipe_right"):
+            # Touch actions map to mouse equivalents in desktop Chromium
+            self._run(self._browser.click(x, y))
+            self._cursor = np.array([x / W, y / H], dtype=np.float32)
+        elif name == "go_back":
+            self._run(self._browser.page.go_back())
+        elif name == "go_forward":
+            self._run(self._browser.page.go_forward())
+        elif name == "refresh":
+            self._run(self._browser.page.reload())
+        elif name == "open_url":
+            if text:
+                url = text if text.startswith("http") else f"https://{text}"
+                try:
+                    self._run(self._browser.goto(url))
+                except Exception:
+                    pass  # invalid URL — no-op
+        elif name == "new_tab":
+            self._run(self._browser._context.new_page())
+        elif name == "find_in_page":
+            self._run(self._browser.press_key("ControlOrMeta+f"))
+            if text:
+                self._run(asyncio.sleep(0.3))
+                self._run(self._browser.type_text(text))
+        elif name == "wait":
+            self._run(asyncio.sleep(0.5))
+        elif name == "done":
+            pass
+        elif name == "noop":
             pass
 
         # Compute reward from fixture
         reward = self._compute_reward()
-        terminated = reward > 0.5 or action_type == self.DONE
+        terminated = reward > 0.5 or name == "done"
         truncated = self._step_count >= self.max_steps
 
         obs = self._observe()
         info = {
-            "action": self.ACTION_NAMES[action_type],
+            "action": name,
             "step": self._step_count,
-            "reward": reward,
             "task": self._task.instruction if self._task else "",
         }
 
         return obs, reward, terminated, truncated, info
 
     def render(self) -> Optional[np.ndarray]:
-        if self.render_mode == "rgb_array":
-            return self._last_screenshot
+        """
+        Render the environment.
+
+        render_mode="human"     → prints text obs to stdout (like Gym's text rendering)
+        render_mode="rgb_array" → returns screenshot as numpy array
+        """
+        if self.render_mode == "human":
+            obs = self._observe()
+            if "text" in obs:
+                print(obs["text"][:2000])
+            elif "screenshot" in obs:
+                s = obs["screenshot"]
+                print(f"[Screenshot {s.shape[1]}x{s.shape[0]}]")
+            return None
+        elif self.render_mode == "rgb_array":
+            if self._last_screenshot is not None:
+                return self._last_screenshot
+            return self._run(self._browser.screenshot())
         return None
 
     def close(self):
@@ -193,10 +293,58 @@ class WebTaskEnv(gymnasium.Env):
             obs["screenshot"] = screenshot
 
         if self.obs_mode in ("text", "both"):
-            # Text observation for regular LLMs — page text + structure
-            text = self._run(self._browser.page.evaluate(
-                "() => document.body.innerText.slice(0, 4000)"
-            ))
+            # Rich text observation for LLMs — page structure, not just innerText
+            text = self._run(self._browser.page.evaluate("""() => {
+                const lines = [];
+                const title = document.title;
+                if (title) lines.push('Title: ' + title);
+
+                // Collect interactive elements with their position and text
+                const els = document.querySelectorAll(
+                    'a, button, input, textarea, select, [role=button], [role=link], h1, h2, h3, label, nav a'
+                );
+                const W = innerWidth, H = innerHeight;
+                for (const el of els) {
+                    const rect = el.getBoundingClientRect();
+                    if (rect.width === 0 || rect.height === 0) continue;
+                    const x = Math.round(rect.left + rect.width/2);
+                    const y = Math.round(rect.top + rect.height/2);
+                    if (x < 0 || y < 0 || x > W || y > H) continue;
+
+                    const tag = el.tagName.toLowerCase();
+                    const text = (el.textContent || '').trim().slice(0, 80);
+                    const type = el.type || '';
+                    const value = el.value || '';
+                    const placeholder = el.placeholder || '';
+                    const name = el.name || el.id || '';
+                    const focused = el === document.activeElement ? ' [FOCUSED]' : '';
+
+                    if (tag === 'input' || tag === 'textarea') {
+                        lines.push('[' + x + ',' + y + '] <' + tag + ' name="' + name + '"' +
+                            (type ? ' type="'+type+'"' : '') +
+                            (placeholder ? ' placeholder="'+placeholder+'"' : '') +
+                            (value ? ' value="'+value+'"' : '') + '>' + focused);
+                    } else if (tag === 'button' || el.getAttribute('role') === 'button') {
+                        lines.push('[' + x + ',' + y + '] [button] ' + text);
+                    } else if (tag === 'a' || el.getAttribute('role') === 'link') {
+                        lines.push('[' + x + ',' + y + '] [link] ' + text);
+                    } else if (tag.startsWith('h')) {
+                        lines.push('[' + x + ',' + y + '] [' + tag + '] ' + text);
+                    } else if (tag === 'label') {
+                        lines.push('[' + x + ',' + y + '] [label] ' + text);
+                    } else if (tag === 'select') {
+                        const selected = el.options[el.selectedIndex]?.text || '';
+                        lines.push('[' + x + ',' + y + '] <select name="' + name + '"> ' + selected + focused);
+                    }
+                }
+
+                // Add visible body text summary
+                const body = document.body.innerText.trim().slice(0, 1000);
+                if (body) lines.push('---');
+                if (body) lines.push(body);
+
+                return lines.join('\\n');
+            }"""))
             obs["text"] = text or ""
             obs["url"] = self._browser.url
 

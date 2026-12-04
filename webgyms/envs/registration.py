@@ -16,7 +16,10 @@ def _register_all():
     gymnasium.register(id="WebSearch-v0", entry_point="webgyms.envs.task_env:WebSearchEnv")
     gymnasium.register(id="WebNav-v0", entry_point="webgyms.envs.task_env:WebNavEnv")
 
-    # Open-ended environments (live web, no built-in reward)
+    # Live web environments (real websites, verification-based reward)
+    gymnasium.register(id="WebLive-v0", entry_point="webgyms.envs.live_env:WebLiveEnv")
+
+    # Open-ended environments (any URL, user-defined reward)
     gymnasium.register(id="WebBrowse-v0", entry_point="webgyms.envs.browse:WebBrowseEnv")
     gymnasium.register(id="WebDemo-v0", entry_point="webgyms.envs.demo:WebDemoEnv")
 

@@ -26,6 +26,7 @@ Supports both VLMs (screenshot observations) and text-only LLMs
 
 __version__ = "0.1.0"
 
+from webgyms.actions import ActionSpace, ActionDef, BASIC, DESKTOP, MOBILE, ALL, all_actions, describe
 from webgyms.envs.registration import make
 from webgyms.envs.task_env import WebClickEnv, WebTypeEnv, WebSearchEnv, WebNavEnv
 from webgyms.envs.browse import WebBrowseEnv

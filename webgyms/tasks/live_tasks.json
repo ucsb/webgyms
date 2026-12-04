@@ -1,0 +1,258 @@
+{
+  "_version": "0.1.0",
+  "_description": "Live web tasks for WebGyms. Each site has a URL and a list of tasks. Tasks use {word}, {query}, {name}, {city}, {number} as runtime placeholders.",
+
+  "vocabulary": {
+    "word": ["python", "penguin", "coffee", "mars", "jazz", "quantum", "origami", "volcano", "renaissance", "algorithm", "telescope", "glacier", "democracy", "photosynthesis", "architecture"],
+    "query": ["how to learn piano", "best hiking trails", "history of chess", "climate change effects", "machine learning tutorial", "healthy breakfast ideas", "space exploration timeline", "famous paintings", "electric car comparison", "yoga for beginners"],
+    "name": ["Alice Johnson", "Bob Smith", "Carlos Garcia", "Diana Chen", "Erik Larsson", "Fatima Al-Hassan", "George Wilson", "Hannah Kim"],
+    "email": ["alice@example.com", "bob@test.org", "carlos@mail.com", "diana@demo.net", "test@example.com"],
+    "city": ["San Francisco", "New York", "London", "Tokyo", "Berlin", "Sydney", "Toronto", "Mumbai"],
+    "number": ["42", "100", "7", "2024", "555", "1000", "3.14", "99"],
+    "color": ["red", "blue", "green", "yellow", "purple", "orange"],
+    "language": ["Python", "JavaScript", "Rust", "Go", "Swift", "Java", "C++"]
+  },
+
+  "sites": [
+    {
+      "url": "https://www.google.com",
+      "name": "Google",
+      "tasks": [
+        {
+          "instruction": "Type '{word}' into the search box",
+          "verify": {"type": "field_contains", "value": "{word}"},
+          "difficulty": 0,
+          "actions_needed": ["click", "type"]
+        },
+        {
+          "instruction": "Search for '{query}'",
+          "verify": {"type": "url_contains", "value": "search"},
+          "difficulty": 0,
+          "actions_needed": ["click", "type", "press"]
+        },
+        {
+          "instruction": "Click on 'I'm Feeling Lucky'",
+          "verify": {"type": "url_changed"},
+          "difficulty": 1,
+          "actions_needed": ["click"]
+        },
+        {
+          "instruction": "Click on 'About' at the bottom of the page",
+          "verify": {"type": "url_contains", "value": "about"},
+          "difficulty": 1,
+          "actions_needed": ["scroll", "click"]
+        },
+        {
+          "instruction": "Click on 'Gmail' link",
+          "verify": {"type": "url_contains", "value": "mail.google"},
+          "difficulty": 0,
+          "actions_needed": ["click"]
+        },
+        {
+          "instruction": "Click on 'Images' link",
+          "verify": {"type": "url_contains", "value": "imghp"},
+          "difficulty": 0,
+          "actions_needed": ["click"]
+        },
+        {
+          "instruction": "Search for '{word}' and click the first result",
+          "verify": {"type": "url_changed"},
+          "difficulty": 2,
+          "actions_needed": ["click", "type", "press", "click"]
+        }
+      ]
+    },
+    {
+      "url": "https://en.wikipedia.org",
+      "name": "Wikipedia",
+      "tasks": [
+        {
+          "instruction": "Search for '{word}' on Wikipedia",
+          "verify": {"type": "url_contains", "value": "wiki/"},
+          "difficulty": 0,
+          "actions_needed": ["click", "type", "press"]
+        },
+        {
+          "instruction": "Click on 'Random article'",
+          "verify": {"type": "url_contains", "value": "Special:Random"},
+          "difficulty": 1,
+          "actions_needed": ["click"]
+        },
+        {
+          "instruction": "Click on 'Contents' in the sidebar",
+          "verify": {"type": "url_contains", "value": "Portal:Contents"},
+          "difficulty": 1,
+          "actions_needed": ["click"]
+        },
+        {
+          "instruction": "Search for '{word}' and scroll down to find the References section",
+          "verify": {"type": "text_visible", "value": "References"},
+          "difficulty": 2,
+          "actions_needed": ["click", "type", "press", "scroll"]
+        },
+        {
+          "instruction": "Change the language to Español using the language selector",
+          "verify": {"type": "url_contains", "value": "es.wikipedia"},
+          "difficulty": 2,
+          "actions_needed": ["click", "click"]
+        }
+      ]
+    },
+    {
+      "url": "https://news.ycombinator.com",
+      "name": "Hacker News",
+      "tasks": [
+        {
+          "instruction": "Click on the top story headline",
+          "verify": {"type": "url_changed"},
+          "difficulty": 0,
+          "actions_needed": ["click"]
+        },
+        {
+          "instruction": "Click on 'new' in the navigation bar",
+          "verify": {"type": "url_contains", "value": "newest"},
+          "difficulty": 0,
+          "actions_needed": ["click"]
+        },
+        {
+          "instruction": "Click on 'past' in the navigation bar",
+          "verify": {"type": "url_contains", "value": "front"},
+          "difficulty": 0,
+          "actions_needed": ["click"]
+        },
+        {
+          "instruction": "Scroll down and click 'More' to load the next page",
+          "verify": {"type": "url_contains", "value": "p=2"},
+          "difficulty": 1,
+          "actions_needed": ["scroll", "click"]
+        }
+      ]
+    },
+    {
+      "url": "https://httpbin.org/forms/post",
+      "name": "HTTPBin Form",
+      "tasks": [
+        {
+          "instruction": "Type '{name}' into the Customer name field",
+          "verify": {"type": "field_contains", "value": "{name}"},
+          "difficulty": 0,
+          "actions_needed": ["click", "type"]
+        },
+        {
+          "instruction": "Fill in Customer name with '{name}' and select Large pizza size",
+          "verify": {"type": "field_contains", "value": "{name}"},
+          "difficulty": 1,
+          "actions_needed": ["click", "type", "click"]
+        },
+        {
+          "instruction": "Type '{name}' as customer, select Medium size, check Bacon topping, and type 'No onions' in delivery instructions",
+          "verify": {"type": "field_contains", "value": "No onions"},
+          "difficulty": 2,
+          "actions_needed": ["click", "type", "click", "click", "click", "type"]
+        }
+      ]
+    },
+    {
+      "url": "https://duckduckgo.com",
+      "name": "DuckDuckGo",
+      "tasks": [
+        {
+          "instruction": "Search for '{word}'",
+          "verify": {"type": "url_contains", "value": "q="},
+          "difficulty": 0,
+          "actions_needed": ["click", "type", "press"]
+        },
+        {
+          "instruction": "Search for '{query}' and click the first result",
+          "verify": {"type": "url_changed"},
+          "difficulty": 1,
+          "actions_needed": ["click", "type", "press", "click"]
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/explore",
+      "name": "GitHub Explore",
+      "tasks": [
+        {
+          "instruction": "Click on 'Trending' to see trending repositories",
+          "verify": {"type": "url_contains", "value": "trending"},
+          "difficulty": 0,
+          "actions_needed": ["click"]
+        },
+        {
+          "instruction": "Search for '{language}' in the search bar",
+          "verify": {"type": "url_contains", "value": "search"},
+          "difficulty": 1,
+          "actions_needed": ["click", "type", "press"]
+        }
+      ]
+    },
+    {
+      "url": "https://www.example.com",
+      "name": "Example.com",
+      "tasks": [
+        {
+          "instruction": "Click on 'More information...' link",
+          "verify": {"type": "url_changed"},
+          "difficulty": 0,
+          "actions_needed": ["click"]
+        }
+      ]
+    },
+    {
+      "url": "https://the-internet.herokuapp.com/login",
+      "name": "Practice Login",
+      "tasks": [
+        {
+          "instruction": "Type 'tomsmith' into the Username field",
+          "verify": {"type": "field_contains", "value": "tomsmith"},
+          "difficulty": 0,
+          "actions_needed": ["click", "type"]
+        },
+        {
+          "instruction": "Log in with username 'tomsmith' and password 'SuperSecretPassword!'",
+          "verify": {"type": "url_contains", "value": "secure"},
+          "difficulty": 1,
+          "actions_needed": ["click", "type", "click", "type", "click"]
+        }
+      ]
+    },
+    {
+      "url": "https://the-internet.herokuapp.com/checkboxes",
+      "name": "Practice Checkboxes",
+      "tasks": [
+        {
+          "instruction": "Check the first checkbox",
+          "verify": {"type": "element_state", "value": "checked"},
+          "difficulty": 0,
+          "actions_needed": ["click"]
+        },
+        {
+          "instruction": "Uncheck the second checkbox",
+          "verify": {"type": "element_state", "value": "unchecked"},
+          "difficulty": 0,
+          "actions_needed": ["click"]
+        }
+      ]
+    },
+    {
+      "url": "https://the-internet.herokuapp.com/dropdown",
+      "name": "Practice Dropdown",
+      "tasks": [
+        {
+          "instruction": "Select 'Option 1' from the dropdown",
+          "verify": {"type": "field_contains", "value": "1"},
+          "difficulty": 0,
+          "actions_needed": ["click", "click"]
+        },
+        {
+          "instruction": "Select 'Option 2' from the dropdown",
+          "verify": {"type": "field_contains", "value": "2"},
+          "difficulty": 0,
+          "actions_needed": ["click", "click"]
+        }
+      ]
+    }
+  ]
+}
