@@ -27,6 +27,7 @@ import numpy as np
 import torch
 from transformers import AutoTokenizer, AutoModelForCausalLM
 import webgyms
+from webgyms.schema import SYSTEM_PROMPT
 
 
 class LLMPolicy:
@@ -46,12 +47,18 @@ class LLMPolicy:
         """
         Build prompt → generate → return raw JSON string.
         env.step() parses it. No action parsing here.
+
+        Prompt structure (standardized for training):
+            System: You are a browser agent...
+            Schema: Output: {"thought":...} Actions: click{x,y} | type{text} | ...
+            Task:   Click the Continue button
+            Page:   [640,400] [button] Continue ...
         """
         prompt = (
+            f"{SYSTEM_PROMPT}\n"
             f"{info['schema']}\n\n"
-            f"Task: {info.get('task', '')}\n\n"
-            f"Page:\n{obs['text'][:500]}\n\n"
-            f"JSON action:\n"
+            f"Task: {info.get('task', '')}\n"
+            f"Page:\n{obs['text'][:500]}\n"
         )
 
         inputs = self.tokenizer(prompt, return_tensors="pt", truncation=True, max_length=512)

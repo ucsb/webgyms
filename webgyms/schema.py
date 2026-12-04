@@ -85,33 +85,30 @@ PARAMS_SCHEMA = {
 }
 
 
+SYSTEM_PROMPT = "You are a browser agent. You follow the user's instruction by outputting a JSON action."
+
+ACTION_FORMAT = '{"thought":"<reasoning>","action":"<name>","params":{<params>}}'
+
+
 def action_schema_prompt(actions: ActionSpace) -> str:
     """
-    Generate the action schema description for the LLM prompt.
-
-    This tells the model exactly what format to output.
+    Generate the compact action schema for the LLM prompt.
+    Kept short to save tokens during training.
     """
-    lines = [
-        'You must respond with a JSON object matching this schema:',
-        '{"thought": "<brief reasoning>", "action": "<action_name>", "params": {<action_params>}}',
-        '',
-        'Available actions and their params:',
-    ]
+    action_lines = []
     for action in actions:
         params = PARAMS_SCHEMA.get(action.name, {})
         if params:
-            param_str = ", ".join(f'"{k}": {v}' for k, v in params.items())
-            lines.append(f'  {action.name:20s} → {{{param_str}}}')
+            param_str = ",".join(f'"{k}":{v}' for k, v in params.items())
+            action_lines.append(f'{action.name}{{{param_str}}}')
         else:
-            lines.append(f'  {action.name:20s} → {{}}')
+            action_lines.append(f'{action.name}{{}}')
 
-    lines.append('')
-    lines.append('Rules:')
-    lines.append('  - x, y are pixel coordinates from the page observation')
-    lines.append('  - key must be one of: Enter, Tab, Escape, Backspace, Delete, ArrowUp, ArrowDown, ArrowLeft, ArrowRight')
-    lines.append('  - Output ONLY the JSON object, nothing else')
-
-    return "\n".join(lines)
+    return (
+        f"Output: {ACTION_FORMAT}\n"
+        f"Actions: {' | '.join(action_lines)}\n"
+        f"x,y=pixel coordinates. key=Enter|Tab|Escape|Backspace|ArrowDown|ArrowUp."
+    )
 
 
 def parse_action(output: str, actions: ActionSpace, viewport: tuple[int, int]) -> dict:
