@@ -50,33 +50,55 @@ Like Gymnasium has Classic Control, MuJoCo, and Atari — WebGyms organizes envi
 | `WebSearchTask` | Search engine tasks | `environment_factory` |
 | `WebFormTask` | Form filling tasks | `environment_factory` |
 
-## Observation Modes
+## Observation Space
 
-Supports both **VLMs** (vision-language models) and **text-only LLMs**:
+Like Atari returns raw pixels and RAM, WebGyms returns **everything** — you decide what to use:
 
 ```python
-# VLM — screenshot pixels (default)
-env = webgyms.make("WebClick-v0", obs_mode="vision")
-# obs["screenshot"] = np.array(800, 1280, 3)
+env = webgyms.make("WebClick-v0", obs_mode="all")
+obs, info = env.reset()
 
-# LLM — page text
-env = webgyms.make("WebClick-v0", obs_mode="text")
-# obs["text"] = "Click the Submit button..."
-
-# Both
-env = webgyms.make("WebClick-v0", obs_mode="both")
-# obs["screenshot"] + obs["text"]
+obs["screenshot"]   # np.array(H, W, 3) — raw pixels, like Atari
+obs["html"]         # str — full page DOM source
+obs["text"]         # str — parsed elements with coordinates
+obs["url"]          # str — current page URL
+obs["cursor"]       # np.array(2) — cursor position (normalized)
 ```
+
+Pick what your model needs:
+
+```python
+obs_mode="all"      # everything — screenshot + HTML + text + URL
+obs_mode="vision"   # screenshot only — for VLMs
+obs_mode="html"     # full DOM source — for HTML-understanding models
+obs_mode="text"     # parsed elements with pixel coordinates — compact
+```
+
+The `text` observation gives interactive elements with their screen coordinates:
+```
+Title: Wikipedia, the free encyclopedia
+[468,33] <input name="search" type="search" placeholder="Search Wikipedia">
+[705,33] [button] Search
+[146,204] [link] Random article
+---
+Welcome to Wikipedia...
+```
+
+The `html` observation gives the raw page source — same as "View Page Source" in a browser.
 
 ## Action Space
 
 ```python
-{
-    "type": 0,          # 0=click, 1=type, 2=press, 3=scroll, 4=done
-    "x": 450,           # screenshot pixel x
-    "y": 320,           # screenshot pixel y
-    "text": "",         # for type/press actions
+# Action is a dict — or a raw JSON string from your model
+action = {
+    "type": 0,              # action ID from registry
+    "x": 450,               # pixel x
+    "y": 320,               # pixel y
+    "text": "hello world",  # for type/press/done
 }
+
+# Or pass raw model JSON output directly:
+env.step('{"action":"click","params":{"x":450,"y":320}}')
 ```
 
 No element IDs. No CSS selectors. Just pixels — like a human.
