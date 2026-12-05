@@ -1,9 +1,12 @@
-"""Run a random agent on real Google."""
+"""Run an agent on real Google."""
 
 import webgyms
 
-env = webgyms.make("WebLive-v0", obs_mode="all", site="Google", reward_mode="rule")
-obs, info = env.reset()
+env = webgyms.make("WebLive-v0")
+obs, info = env.reset(options={
+    "url": "https://www.google.com",
+    "task": "Search for penguins",
+})
 
 print(f"Task: {info['task']}")
 print(f"URL:  {obs['url']}")
