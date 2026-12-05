@@ -12,6 +12,6 @@ print(f"Task: {info['task']}")
 print(f"URL:  {obs['url']}")
 print(f"Screenshot: {obs['screenshot'].shape}")
 print(f"HTML: {len(obs['html'])} chars")
-print(f"Elements:\n{obs['text'][:300]}")
+print(f"Elements:\n{obs['html'][:300]}")
 
 env.close()
