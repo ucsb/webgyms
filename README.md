@@ -1,8 +1,8 @@
-# 🌐 WebGyms
+# WebGyms
 
-**Reinforcement learning environments for web browser tasks.**
+**An open-source toolkit for developing and comparing reinforcement learning algorithms on web browser tasks.**
 
-Vision-first. Demonstration-driven. Built on Gymnasium + Playwright.
+WebGyms follows the [Gymnasium](https://github.com/Farama-Foundation/Gymnasium) API. If you've used `CartPole-v1`, you already know how to use WebGyms.
 
 ```python
 import webgyms
@@ -10,180 +10,186 @@ import webgyms
 env = webgyms.make("WebClick-v0")
 obs, info = env.reset()
 
-for step in range(10):
-    action = agent.act(obs)
-    obs, reward, done, _, info = env.step(action)
-    if done:
-        break
+done = False
+while not done:
+    action = env.action_space.sample()
+    obs, reward, terminated, truncated, info = env.step(action)
+    done = terminated or truncated
+
+env.close()
 ```
 
-## Environment Groups
-
-Like Gymnasium has Classic Control, MuJoCo, and Atari — WebGyms organizes environments by complexity:
-
-### 🎯 Click Control — *Simple targeting tasks (like CartPole)*
-
-| Environment | Task | Reward | Max Steps |
-|---|---|---|---|
-| `WebClick-v0` | Click a named button | +1 on hit | 5 |
-| `WebType-v0` | Type text into form fields | +1 when all fields correct | 15 |
-
-### 🧭 Navigation — *Multi-step browsing (like MuJoCo locomotion)*
-
-| Environment | Task | Reward | Max Steps |
-|---|---|---|---|
-| `WebNav-v0` | Navigate a multi-page site | +1 at target page | 10 |
-| `WebSearch-v0` | Search and find information | +1 when target found | 15 |
-
-### 🌍 Open-Ended — *Live web, no built-in reward (like Montezuma's Revenge)*
-
-| Environment | Task | Reward | Max Steps |
-|---|---|---|---|
-| `WebBrowse-v0` | Any URL, any task | User-defined | 50 |
-| `WebDemo-v0` | Human demonstration recording | — | — |
-
-### 🤖 TRL Integration — *Direct HuggingFace TRL training*
-
-| Environment | Task | Interface |
-|---|---|---|
-| `WebBrowseTask` | Open-ended with tool calling | `environment_factory` |
-| `WebSearchTask` | Search engine tasks | `environment_factory` |
-| `WebFormTask` | Form filling tasks | `environment_factory` |
-
-## Observation Space
-
-Like Atari returns raw pixels and RAM, WebGyms returns **everything** — you decide what to use:
-
-```python
-env = webgyms.make("WebClick-v0", obs_mode="all")
-obs, info = env.reset()
-
-obs["screenshot"]   # np.array(H, W, 3) — raw pixels, like Atari
-obs["html"]         # str — full page DOM source
-obs["text"]         # str — parsed elements with coordinates
-obs["url"]          # str — current page URL
-obs["cursor"]       # np.array(2) — cursor position (normalized)
-```
-
-Pick what your model needs:
-
-```python
-obs_mode="all"      # everything — screenshot + HTML + text + URL
-obs_mode="vision"   # screenshot only — for VLMs
-obs_mode="html"     # full DOM source — for HTML-understanding models
-obs_mode="text"     # parsed elements with pixel coordinates — compact
-```
-
-The `text` observation gives interactive elements with their screen coordinates:
-```
-Title: Wikipedia, the free encyclopedia
-[468,33] <input name="search" type="search" placeholder="Search Wikipedia">
-[705,33] [button] Search
-[146,204] [link] Random article
----
-Welcome to Wikipedia...
-```
-
-The `html` observation gives the raw page source — same as "View Page Source" in a browser.
-
-## Action Space
-
-```python
-# Action is a dict — or a raw JSON string from your model
-action = {
-    "type": 0,              # action ID from registry
-    "x": 450,               # pixel x
-    "y": 320,               # pixel y
-    "text": "hello world",  # for type/press/done
-}
-
-# Or pass raw model JSON output directly:
-env.step('{"action":"click","params":{"x":450,"y":320}}')
-```
-
-No element IDs. No CSS selectors. Just pixels — like a human.
-
-## Quick Start
+## Installation
 
 ```bash
 pip install webgyms
 playwright install chromium
 ```
 
-```python
-import webgyms
+Requires Python 3.10+.
 
-# Like CartPole — a simple task with clear reward
-env = webgyms.make("WebClick-v0")
+## Environments
+
+### Fixture Environments
+
+Deterministic HTML pages served locally. Fast, reproducible, no internet required.
+
+| Environment | Task | Difficulty |
+|---|---|---|
+| `WebClick-v0` | Click a named button | Easy |
+| `WebType-v0` | Fill in form fields | Easy–Hard |
+| `WebSearch-v0` | Search and find a result | Easy–Hard |
+| `WebNav-v0` | Navigate a multi-page site | Easy–Hard |
+
+### Live Environments
+
+Real websites via Playwright Chromium. Tasks from a growing task catalog.
+
+| Environment | Sites | Tasks |
+|---|---|---|
+| `WebLive-v0` | Google, Wikipedia, Hacker News, GitHub, DuckDuckGo, + more | 30 task templates |
+
+```python
+env = webgyms.make("WebLive-v0", site="Google", difficulty=0)
+```
+
+### Open-Ended Environments
+
+| Environment | Description |
+|---|---|
+| `WebBrowse-v0` | Any URL, any task. You define the reward. |
+| `WebDemo-v0` | Record human demonstrations for imitation learning. |
+
+## Observations
+
+The environment returns the full browser state. Use what your model needs.
+
+```python
 obs, info = env.reset()
-print(f"Task: {info['task']}")  # "Click the Submit button."
 
-obs, reward, done, _, _ = env.step({"type": 0, "x": 640, "y": 400})
-print(f"Reward: {reward}")  # 1.0 if hit, 0.0 if miss
-env.close()
+obs["screenshot"]   # np.ndarray (H, W, 3) — raw pixels
+obs["html"]         # str — full page DOM source
+obs["text"]         # str — interactive elements with pixel coordinates
+obs["url"]          # str — current page URL
+obs["cursor"]       # np.ndarray (2,) — cursor position
 ```
 
-## Render Modes
+Select observation mode:
 
 ```python
-# Headless — fastest, for training
-env = webgyms.make("WebClick-v0")
-
-# Watch the agent — opens a Chrome window
-env = webgyms.make("WebClick-v0", render_mode="human")
-
-# Get pixels — for video recording
-env = webgyms.make("WebClick-v0", render_mode="rgb_array")
+env = webgyms.make("WebClick-v0", obs_mode="all")       # everything
+env = webgyms.make("WebClick-v0", obs_mode="vision")    # screenshot only
+env = webgyms.make("WebClick-v0", obs_mode="html")      # DOM source only
+env = webgyms.make("WebClick-v0", obs_mode="text")      # parsed elements
 ```
 
-## Train with Stable-Baselines3
+The `text` observation provides interactive elements with their pixel coordinates:
+
+```
+Title: Google
+[568,352] <textarea name="q" type="textarea"> [FOCUSED]
+[705,33]  [button] Search
+[1047,29] [link] Gmail
+```
+
+## Actions
+
+Actions are a dictionary with `type`, `x`, `y`, and `text` fields:
 
 ```python
-from stable_baselines3 import PPO
+# Click at coordinates
+env.step({"type": 0, "x": 568, "y": 352, "text": ""})
+
+# Type text
+env.step({"type": 1, "x": 0, "y": 0, "text": "hello world"})
+
+# Press a key
+env.step({"type": 2, "x": 0, "y": 0, "text": "Enter"})
+```
+
+Or pass a raw JSON string — the environment parses and executes it:
+
+```python
+env.step('{"action": "click", "params": {"x": 568, "y": 352}}')
+```
+
+43 actions across 6 input devices:
+
+```python
 import webgyms
 
-env = webgyms.make("WebClick-v0")
-model = PPO("MultiInputPolicy", env, verbose=1)
-model.learn(total_timesteps=10_000)
+print(webgyms.describe())  # list all actions
+
+webgyms.BASIC    # 6 actions: click, type, press, scroll, open_url, done
+webgyms.DESKTOP  # 33 actions: + drag, copy, paste, hotkey, ...
+webgyms.MOBILE   # 36 actions: + tap, swipe, pinch, long_press, ...
+webgyms.ALL      # 43 actions: everything
 ```
 
-## Train with TRL (GRPO)
+## Rewards
+
+Fixture environments compute reward from task completion (URL check, field value, text presence).
+
+Live environments support multiple reward modes:
 
 ```python
-from trl import GRPOTrainer, GRPOConfig
-from webgyms import WebBrowseTask
-
-trainer = GRPOTrainer(
-    model="Qwen/Qwen2.5-0.5B-Instruct",
-    args=GRPOConfig(max_steps=1000, max_tool_calling_iterations=10),
-    environment_factory=WebBrowseTask,
-)
-trainer.train()
+env = webgyms.make("WebLive-v0", reward_mode="rule")        # URL/text checks
+env = webgyms.make("WebLive-v0", reward_mode="embedding")   # cosine similarity to goal
+env = webgyms.make("WebLive-v0", reward_mode="both")        # combined
 ```
 
-## Record Demonstrations
+## Tasks
 
-```python
-env = webgyms.make("WebDemo-v0")
-env.reset(options={"task": "Search for cats"})
-env.unwrapped.start_recording()
+Tasks are defined in `webgyms/tasks/live_tasks.json`. Add new sites and tasks by editing the JSON:
 
-# ... demonstrate the task ...
-
-env.unwrapped.save_demonstration("demos/search.jsonl")
-env.unwrapped.save_trace("demos/search_trace.zip")  # Playwright trace
+```json
+{
+  "url": "https://example.com",
+  "name": "Example",
+  "tasks": [
+    {
+      "instruction": "Click the '{word}' link",
+      "verify": {"type": "url_changed"},
+      "difficulty": 0
+    }
+  ]
+}
 ```
 
-## Self-Hosted Fixtures
+Placeholders like `{word}`, `{query}`, `{name}` are substituted at runtime from a vocabulary list.
 
-Task environments use deterministic HTML fixtures served on localhost — no internet dependency, fully reproducible, randomized on each `reset()`.
+Generate a training curriculum:
 
 ```python
-from webgyms.tasks.generators import curriculum
+from webgyms.tasks.live import LiveTaskLoader
 
-tasks = curriculum(num_tasks=1000, seed=42)
-# 250 click tasks + 250 type tasks + 250 search tasks + 250 nav tasks
-# Mixed difficulty (easy/medium/hard)
+loader = LiveTaskLoader()
+tasks = loader.curriculum(n=1000, seed=42)
+```
+
+## Render
+
+```python
+env = webgyms.make("WebClick-v0", render_mode="human")     # print to stdout
+env = webgyms.make("WebClick-v0", render_mode="rgb_array")  # return pixels
+```
+
+## Examples
+
+```bash
+python examples/quickstart.py      # random agent on fixture env
+python examples/live_google.py     # see real Google observations
+```
+
+## Citation
+
+```bibtex
+@misc{webgyms,
+  title={WebGyms: Reinforcement Learning Environments for Web Browser Tasks},
+  author={Naveen Mysore},
+  year={2026},
+  url={https://github.com/naveenmysore/webgyms}
+}
 ```
 
 ## License

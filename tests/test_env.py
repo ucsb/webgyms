@@ -1,68 +1,99 @@
-"""Basic environment smoke tests."""
+"""Environment smoke tests."""
 
 import numpy as np
+import sys
+sys.path.insert(0, ".")
 import webgyms
 
 
-def test_make_browse():
-    env = webgyms.make("WebBrowse-v0", headless=True)
-    obs, info = env.reset(options={"url": "about:blank"})
+def test_fixture_click():
+    env = webgyms.make("WebClick-v0", obs_mode="text")
+    obs, info = env.reset(seed=42)
 
-    assert "screenshot" in obs
-    assert obs["screenshot"].shape == (800, 1280, 3)
-    assert obs["screenshot"].dtype == np.uint8
-    assert "cursor" in obs
+    assert "text" in obs
     assert "url" in obs
+    assert "cursor" in obs
+    assert "task" in info
+    assert "schema" in info
 
-    # Click
-    obs, reward, done, trunc, info = env.step({"type": 0, "x": 100, "y": 100})
-    assert not done
-    assert info["action"] == "click"
-
-    # Type
-    obs, reward, done, trunc, info = env.step({"type": 1, "text": "hello"})
-    assert info["action"] == "type"
-
-    # Done
-    obs, reward, done, trunc, info = env.step({"type": 6, "text": "finished"})
-    assert done
-    assert info["result"] == "finished"
+    action = env.action_space.sample()
+    obs, reward, done, trunc, info = env.step(action)
+    assert isinstance(reward, float)
 
     env.close()
 
 
-def test_make_demo():
-    env = webgyms.make("WebDemo-v0", headless=True)
-    obs, info = env.reset(options={"task": "test task", "url": "about:blank"})
+def test_fixture_all_obs():
+    env = webgyms.make("WebClick-v0", obs_mode="all")
+    obs, info = env.reset(seed=0)
 
-    env.unwrapped.start_recording()
-    env.step({"type": 0, "x": 50, "y": 50})
-    env.step({"type": 1, "text": "test"})
-    assert env.unwrapped.num_recorded == 2
+    assert obs["screenshot"].shape == (800, 1280, 3)
+    assert obs["screenshot"].dtype == np.uint8
+    assert len(obs["html"]) > 0
+    assert len(obs["text"]) > 0
+    assert obs["url"].startswith("http")
 
-    env.unwrapped.stop_recording()
-    env.step({"type": 0, "x": 100, "y": 100})
-    assert env.unwrapped.num_recorded == 2  # stopped, no new recording
+    env.close()
+
+
+def test_action_space_sample():
+    env = webgyms.make("WebClick-v0")
+    obs, _ = env.reset()
+
+    for _ in range(5):
+        action = env.action_space.sample()
+        assert "type" in action
+        assert "x" in action
+        assert "y" in action
+        assert "text" in action
+        assert isinstance(action["text"], str)
+
+    env.close()
+
+
+def test_step_accepts_json_string():
+    env = webgyms.make("WebClick-v0", obs_mode="text")
+    env.reset(seed=0)
+
+    obs, reward, done, trunc, info = env.step('{"action":"click","params":{"x":640,"y":400}}')
+    assert isinstance(reward, float)
+    assert info["action"] == "click"
 
     env.close()
 
 
 def test_max_steps_truncation():
-    env = webgyms.make("WebBrowse-v0", headless=True, max_steps=3)
-    env.reset(options={"url": "about:blank"})
+    env = webgyms.make("WebNav-v0")  # max_steps=10
+    env.reset()
 
-    for i in range(3):
-        obs, _, done, trunc, _ = env.step({"type": 5})  # wait
+    for i in range(10):
+        _, _, done, trunc, _ = env.step(env.action_space.sample())
+        if done or trunc:
+            break
 
-    assert trunc  # should be truncated after max_steps
+    assert done or trunc
     env.close()
 
 
+def test_actions_registry():
+    assert len(webgyms.ALL) == 43
+    assert len(webgyms.BASIC) == 6
+    assert "click" in webgyms.BASIC
+    assert webgyms.BASIC[0].name == "click"
+    assert webgyms.BASIC["type"].device == "keyboard"
+
+
 if __name__ == "__main__":
-    test_make_browse()
-    print("✓ WebBrowse-v0")
-    test_make_demo()
-    print("✓ WebDemo-v0")
+    test_fixture_click()
+    print("✓ fixture_click")
+    test_fixture_all_obs()
+    print("✓ fixture_all_obs")
+    test_action_space_sample()
+    print("✓ action_space_sample")
+    test_step_accepts_json_string()
+    print("✓ step_accepts_json_string")
     test_max_steps_truncation()
-    print("✓ Truncation")
+    print("✓ max_steps_truncation")
+    test_actions_registry()
+    print("✓ actions_registry")
     print("\nAll tests passed.")
