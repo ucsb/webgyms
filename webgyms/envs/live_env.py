@@ -83,12 +83,16 @@ class WebLiveEnv(gymnasium.Env):
         self._episode_count = 0
 
         W, H = viewport
-        obs_dict = {"cursor": spaces.Box(0.0, 1.0, shape=(2,), dtype=np.float32)}
-        if obs_mode in ("vision", "both"):
+        obs_dict = {
+            "cursor": spaces.Box(0.0, 1.0, shape=(2,), dtype=np.float32),
+            "url": spaces.Text(max_length=2048),
+        }
+        if obs_mode in ("vision", "all"):
             obs_dict["screenshot"] = spaces.Box(0, 255, shape=(H, W, 3), dtype=np.uint8)
-        if obs_mode in ("text", "both"):
-            obs_dict["text"] = spaces.Text(max_length=4096)
-            obs_dict["url"] = spaces.Text(max_length=2048)
+        if obs_mode in ("text", "all"):
+            obs_dict["text"] = spaces.Text(max_length=8192)
+        if obs_mode in ("html", "all"):
+            obs_dict["html"] = spaces.Text(max_length=100_000)
         self.observation_space = spaces.Dict(obs_dict)
 
         self.action_space = WebActionSpace(self.actions, W, H)
@@ -234,60 +238,71 @@ class WebLiveEnv(gymnasium.Env):
         self._loop.close()
 
     def _observe(self) -> dict:
-        obs = {"cursor": self._cursor.copy()}
+        obs = {
+            "cursor": self._cursor.copy(),
+            "url": self._browser.url,
+        }
 
-        if self.obs_mode in ("vision", "both"):
-            screenshot = self._run(self._browser.screenshot())
-            self._last_screenshot = screenshot
-            obs["screenshot"] = screenshot
+        if self.obs_mode in ("vision", "all"):
+            try:
+                screenshot = self._run(self._browser.screenshot())
+                self._last_screenshot = screenshot
+                obs["screenshot"] = screenshot
+            except Exception:
+                pass
 
-        if self.obs_mode in ("text", "both"):
+        if self.obs_mode in ("html", "all"):
+            try:
+                obs["html"] = self._run(self._browser.page.content())[:100_000]
+            except Exception:
+                obs["html"] = ""
+
+        if self.obs_mode in ("text", "all"):
             try:
                 text = self._run(self._browser.page.evaluate("""() => {
-                const lines = [];
-                const title = document.title;
-                if (title) lines.push('Title: ' + title);
-                const els = document.querySelectorAll(
-                    'a, button, input, textarea, select, [role=button], [role=link], h1, h2, h3, label'
-                );
-                const W = innerWidth, H = innerHeight;
-                for (const el of els) {
-                    const rect = el.getBoundingClientRect();
-                    if (rect.width === 0 || rect.height === 0) continue;
-                    const x = Math.round(rect.left + rect.width/2);
-                    const y = Math.round(rect.top + rect.height/2);
-                    if (x < 0 || y < 0 || x > W || y > H) continue;
-                    const tag = el.tagName.toLowerCase();
-                    const text = (el.textContent || '').trim().slice(0, 80);
-                    const type = el.type || '';
-                    const value = el.value || '';
-                    const placeholder = el.placeholder || '';
-                    const name = el.name || el.id || '';
-                    const focused = el === document.activeElement ? ' [FOCUSED]' : '';
-                    if (tag === 'input' || tag === 'textarea') {
-                        lines.push('[' + x + ',' + y + '] <' + tag + ' name="' + name + '"' +
-                            (type ? ' type="'+type+'"' : '') +
-                            (placeholder ? ' placeholder="'+placeholder+'"' : '') +
-                            (value ? ' value="'+value+'"' : '') + '>' + focused);
-                    } else if (tag === 'button' || el.getAttribute('role') === 'button') {
-                        lines.push('[' + x + ',' + y + '] [button] ' + text);
-                    } else if (tag === 'a' || el.getAttribute('role') === 'link') {
-                        lines.push('[' + x + ',' + y + '] [link] ' + text);
-                    } else if (tag.startsWith('h')) {
-                        lines.push('[' + x + ',' + y + '] [' + tag + '] ' + text);
-                    } else if (tag === 'label') {
-                        lines.push('[' + x + ',' + y + '] [label] ' + text);
+                    const lines = [];
+                    const title = document.title;
+                    if (title) lines.push('Title: ' + title);
+                    const els = document.querySelectorAll(
+                        'a, button, input, textarea, select, [role=button], [role=link], h1, h2, h3, label'
+                    );
+                    const W = innerWidth, H = innerHeight;
+                    for (const el of els) {
+                        const rect = el.getBoundingClientRect();
+                        if (rect.width === 0 || rect.height === 0) continue;
+                        const x = Math.round(rect.left + rect.width/2);
+                        const y = Math.round(rect.top + rect.height/2);
+                        if (x < 0 || y < 0 || x > W || y > H) continue;
+                        const tag = el.tagName.toLowerCase();
+                        const text = (el.textContent || '').trim().slice(0, 80);
+                        const type = el.type || '';
+                        const value = el.value || '';
+                        const placeholder = el.placeholder || '';
+                        const name = el.name || el.id || '';
+                        const focused = el === document.activeElement ? ' [FOCUSED]' : '';
+                        if (tag === 'input' || tag === 'textarea') {
+                            lines.push('[' + x + ',' + y + '] <' + tag + ' name="' + name + '"' +
+                                (type ? ' type="'+type+'"' : '') +
+                                (placeholder ? ' placeholder="'+placeholder+'"' : '') +
+                                (value ? ' value="'+value+'"' : '') + '>' + focused);
+                        } else if (tag === 'button' || el.getAttribute('role') === 'button') {
+                            lines.push('[' + x + ',' + y + '] [button] ' + text);
+                        } else if (tag === 'a' || el.getAttribute('role') === 'link') {
+                            lines.push('[' + x + ',' + y + '] [link] ' + text);
+                        } else if (tag.startsWith('h')) {
+                            lines.push('[' + x + ',' + y + '] [' + tag + '] ' + text);
+                        } else if (tag === 'label') {
+                            lines.push('[' + x + ',' + y + '] [label] ' + text);
+                        }
                     }
-                }
-                const body = document.body.innerText.trim().slice(0, 1000);
-                if (body) lines.push('---');
-                if (body) lines.push(body);
-                return lines.join('\\n');
-            }"""))
+                    const body = document.body.innerText.trim().slice(0, 1000);
+                    if (body) lines.push('---');
+                    if (body) lines.push(body);
+                    return lines.join('\\n');
+                }"""))
             except Exception:
                 text = ""
             obs["text"] = text or ""
-            obs["url"] = self._browser.url
 
         return obs
 
