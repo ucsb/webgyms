@@ -145,6 +145,9 @@ def parse_action(output: str, actions: ActionSpace, viewport: tuple[int, int]) -
         else:
             return _noop(actions)
 
+    if not isinstance(parsed, dict):
+        return _noop(actions)
+
     action_name = parsed.get("action", "noop")
     params = parsed.get("params", {})
 
