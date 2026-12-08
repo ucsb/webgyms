@@ -163,85 +163,75 @@ class WebTaskEnv(gymnasium.Env):
         name = action_def.name
         W, H = self.viewport
 
-        # Execute action — the env handles all dispatch, not the policy
-        if name == "click":
+        # page.* — interact with the webpage
+        if name == "page.click":
             self._run(self._browser.click(x, y))
             self._cursor = np.array([x, y], dtype=np.int32)
             self._run(asyncio.sleep(0.2))
-        elif name == "double_click":
+        elif name == "page.double_click":
             self._run(self._browser.page.mouse.dblclick(x, y))
             self._cursor = np.array([x, y], dtype=np.int32)
-        elif name == "right_click":
+        elif name == "page.right_click":
             self._run(self._browser.page.mouse.click(x, y, button="right"))
             self._cursor = np.array([x, y], dtype=np.int32)
-        elif name == "mouse_move":
+        elif name == "page.hover":
             self._run(self._browser.page.mouse.move(x, y))
             self._cursor = np.array([x, y], dtype=np.int32)
-        elif name == "drag":
+        elif name == "page.drag":
             to_x, to_y = int(action.get("to_x", x)), int(action.get("to_y", y))
             self._run(self._browser.page.mouse.move(x, y))
             self._run(self._browser.page.mouse.down())
             self._run(self._browser.page.mouse.move(to_x, to_y, steps=10))
             self._run(self._browser.page.mouse.up())
             self._cursor = np.array([to_x, to_y], dtype=np.int32)
-        elif name == "type":
-            if text:
-                self._run(self._browser.type_text(text))
-        elif name == "press":
-            key = text if text in PRESS_KEYS else "Enter"
-            self._run(self._browser.press_key(key))
+        elif name == "page.type" and text:
+            self._run(self._browser.type_text(text))
+        elif name == "page.press":
+            self._run(self._browser.press_key(text if text in PRESS_KEYS else "Enter"))
             self._run(asyncio.sleep(0.2))
-        elif name == "hotkey":
-            if text:
-                self._run(self._browser.press_key(text))
-        elif name == "clear":
+        elif name == "page.hotkey" and text:
+            self._run(self._browser.press_key(text))
+        elif name == "page.clear":
             self._run(self._browser.select_all_and_replace(""))
-        elif name == "select_all":
+        elif name == "page.select_all":
             self._run(self._browser.press_key("ControlOrMeta+a"))
-        elif name == "copy":
+        elif name == "page.copy":
             self._run(self._browser.press_key("ControlOrMeta+c"))
-        elif name == "paste":
+        elif name == "page.paste":
             self._run(self._browser.press_key("ControlOrMeta+v"))
-        elif name == "cut":
+        elif name == "page.cut":
             self._run(self._browser.press_key("ControlOrMeta+x"))
-        elif name == "undo":
+        elif name == "page.undo":
             self._run(self._browser.press_key("ControlOrMeta+z"))
-        elif name == "scroll":
+        elif name == "page.scroll":
             delta = int(text) if text.lstrip("-").isdigit() else 300
             self._run(self._browser.scroll(x, y, delta))
-        elif name == "scroll_horizontal":
-            delta = int(text) if text.lstrip("-").isdigit() else 300
-            self._run(self._browser.page.mouse.move(x, y))
-            self._run(self._browser.page.mouse.wheel(delta, 0))
-        elif name in ("tap", "swipe_up", "swipe_down", "swipe_left", "swipe_right"):
-            # Touch actions map to mouse equivalents in desktop Chromium
+        elif name == "page.find" and text:
+            self._run(self._browser.press_key("ControlOrMeta+f"))
+            self._run(asyncio.sleep(0.3))
+            self._run(self._browser.type_text(text))
+        elif name.startswith("page.tap") or name.startswith("page.swipe"):
             self._run(self._browser.click(x, y))
             self._cursor = np.array([x, y], dtype=np.int32)
-        elif name == "go_back":
+        # browser.* — interact with browser chrome
+        elif name == "browser.back":
             self._run(self._browser.page.go_back())
-        elif name == "go_forward":
+        elif name == "browser.forward":
             self._run(self._browser.page.go_forward())
-        elif name == "refresh":
+        elif name == "browser.refresh":
             self._run(self._browser.page.reload())
-        elif name == "open_url":
-            if text:
-                url = text if text.startswith("http") else f"https://{text}"
-                try:
-                    self._run(self._browser.goto(url))
-                except Exception:
-                    pass  # invalid URL — no-op
-        elif name == "new_tab":
+        elif name == "browser.goto" and text:
+            url = text if text.startswith("http") else f"https://{text}"
+            try:
+                self._run(self._browser.goto(url))
+            except Exception:
+                pass
+        elif name == "browser.new_tab":
             self._run(self._browser._context.new_page())
-        elif name == "find_in_page":
-            self._run(self._browser.press_key("ControlOrMeta+f"))
-            if text:
-                self._run(asyncio.sleep(0.3))
-                self._run(self._browser.type_text(text))
+        # control
         elif name == "wait":
             self._run(asyncio.sleep(0.5))
-        elif name == "done":
-            pass
-        elif name == "noop":
+        elif name in ("done", "noop"):
             pass
 
         # Compute reward from fixture

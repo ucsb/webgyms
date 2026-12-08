@@ -117,58 +117,90 @@ class WebEnv(gymnasium.Env):
         name = self.actions[action_id].name
 
         try:
-            if name == "click":
+            # page.* — interact with the webpage
+            if name == "page.click":
                 self._cursor = np.array([x, y], dtype=np.int32)
                 before = self._browser.url
                 self._run(self._browser.click(x, y))
                 self._run(asyncio.sleep(0.3))
-                # Click may have navigated — record in history
                 if self._browser.url != before:
                     self._browser._record_history()
-            elif name == "type" and text:
+            elif name == "page.double_click":
+                self._cursor = np.array([x, y], dtype=np.int32)
+                self._run(self._browser.page.mouse.dblclick(x, y))
+            elif name == "page.right_click":
+                self._cursor = np.array([x, y], dtype=np.int32)
+                self._run(self._browser.page.mouse.click(x, y, button="right"))
+            elif name == "page.hover":
+                self._cursor = np.array([x, y], dtype=np.int32)
+                self._run(self._browser.page.mouse.move(x, y))
+            elif name == "page.type" and text:
                 self._run(self._browser.type_text(text))
-            elif name == "press":
+            elif name == "page.press":
                 self._run(self._browser.press_key(text if text in PRESS_KEYS else "Enter"))
                 self._run(asyncio.sleep(0.3))
-            elif name == "scroll":
+            elif name == "page.hotkey" and text:
+                self._run(self._browser.press_key(text))
+            elif name == "page.clear":
+                self._run(self._browser.select_all_and_replace(""))
+            elif name == "page.select_all":
+                self._run(self._browser.press_key("ControlOrMeta+a"))
+            elif name == "page.copy":
+                self._run(self._browser.press_key("ControlOrMeta+c"))
+            elif name == "page.paste":
+                self._run(self._browser.press_key("ControlOrMeta+v"))
+            elif name == "page.cut":
+                self._run(self._browser.press_key("ControlOrMeta+x"))
+            elif name == "page.undo":
+                self._run(self._browser.press_key("ControlOrMeta+z"))
+            elif name == "page.scroll":
                 delta = int(text) if text.lstrip("-").isdigit() else 300
                 self._run(self._browser.scroll(x, y, delta))
-            elif name == "open_url" and text:
+            elif name == "page.find" and text:
+                self._run(self._browser.press_key("ControlOrMeta+f"))
+                self._run(asyncio.sleep(0.3))
+                self._run(self._browser.type_text(text))
+            elif name.startswith("page.tap") or name.startswith("page.swipe"):
+                self._cursor = np.array([x, y], dtype=np.int32)
+                self._run(self._browser.click(x, y))
+
+            # browser.* — interact with the browser chrome
+            elif name == "browser.back":
+                self._run(self._browser.page.go_back())
+            elif name == "browser.forward":
+                self._run(self._browser.page.go_forward())
+            elif name == "browser.refresh":
+                self._run(self._browser.page.reload())
+            elif name == "browser.goto" and text:
                 url = text if text.startswith("http") else f"https://{text}"
                 try:
                     self._run(self._browser.goto(url))
                 except Exception:
                     pass
-            elif name == "go_back":
-                self._run(self._browser.page.go_back())
-            elif name == "go_forward":
-                self._run(self._browser.page.go_forward())
-            elif name == "refresh":
-                self._run(self._browser.page.reload())
-            elif name == "wait":
-                self._run(asyncio.sleep(0.5))
-            elif name == "set_cookie" and text:
+            elif name == "browser.set_cookie" and text:
                 parts = text.split("=", 1)
                 if len(parts) == 2:
                     self._run(self._browser.set_cookie(parts[0], parts[1]))
-            elif name == "delete_cookie" and text:
+            elif name == "browser.delete_cookie" and text:
                 self._run(self._browser.delete_cookies(text))
-            elif name == "clear_cookies":
+            elif name == "browser.clear_cookies":
                 self._run(self._browser.delete_cookies())
-            elif name == "set_local_storage" and text:
+            elif name == "browser.set_local_storage" and text:
                 parts = text.split("=", 1)
                 if len(parts) == 2:
                     self._run(self._browser.set_local_storage(parts[0], parts[1]))
-            elif name == "set_session_storage" and text:
+            elif name == "browser.set_session_storage" and text:
                 parts = text.split("=", 1)
                 if len(parts) == 2:
                     self._run(self._browser.set_session_storage(parts[0], parts[1]))
-            elif name == "clear_storage":
+            elif name == "browser.clear_storage":
                 self._run(self._browser.clear_storage())
-            elif name == "clear_history":
+            elif name == "browser.clear_history":
                 self._browser.clear_history()
-            elif name == "delete_history" and text:
+            elif name == "browser.delete_history" and text:
                 self._browser.delete_history_entry(text)
+            elif name == "wait":
+                self._run(asyncio.sleep(0.5))
         except Exception:
             pass
 

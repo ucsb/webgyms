@@ -64,17 +64,17 @@ class WebActionSpace(spaces.Dict):
         y = int(rng.integers(0, self._height))
 
         # Sample sensible text based on action type
-        if action_def.name in ("type", "find_in_page"):
+        if action_def.name in ("page.type", "page.find"):
             text = rng.choice(SAMPLE_WORDS)
-        elif action_def.name == "press":
+        elif action_def.name == "page.press":
             text = rng.choice(SAMPLE_KEYS)
-        elif action_def.name in ("open_url", "goto", "navigate"):
+        elif action_def.name == "browser.goto":
             text = rng.choice(SAMPLE_URLS)
-        elif action_def.name in ("scroll", "scroll_horizontal"):
+        elif action_def.name in ("page.scroll", "page.scroll_h"):
             text = rng.choice(SAMPLE_SCROLLS)
-        elif action_def.name in ("hotkey",):
+        elif action_def.name == "page.hotkey":
             text = rng.choice(["ControlOrMeta+c", "ControlOrMeta+v", "ControlOrMeta+a", "ControlOrMeta+z"])
-        elif action_def.name == "switch_tab":
+        elif action_def.name == "browser.switch_tab":
             text = str(rng.integers(0, 5))
         elif action_def.name == "done":
             text = "task complete"

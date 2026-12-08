@@ -1,140 +1,78 @@
 """
 Action output schema for LLM policies.
 
-The model MUST output a JSON object matching this schema.
-No freeform text. No parsing hacks. Enforced with constrained decoding.
-
-Schema:
-{
-    "thought": "brief reasoning about what to do",
-    "action": "click",
-    "params": {"x": 640, "y": 400}
-}
-
-Each action type has a fixed params schema:
-
-    click       → {"x": int, "y": int}
-    type        → {"text": str}
-    press       → {"key": str}
-    scroll      → {"x": int, "y": int, "delta": int}
-    open_url    → {"url": str}
-    done        → {"result": str}
-    ...etc from the action registry
+The model outputs a JSON object:
+    {"thought": "...", "action": "page.click", "params": {"x": 640, "y": 400}}
 """
 
 from __future__ import annotations
 
-from webgyms.actions import ActionSpace, ActionDef
-
-# Action params schema — what each action requires
-PARAMS_SCHEMA = {
-    # Mouse
-    "click":        {"x": "int", "y": "int"},
-    "double_click": {"x": "int", "y": "int"},
-    "right_click":  {"x": "int", "y": "int"},
-    "mouse_down":   {"x": "int", "y": "int"},
-    "mouse_up":     {"x": "int", "y": "int"},
-    "mouse_move":   {"x": "int", "y": "int"},
-    "drag":         {"x": "int", "y": "int", "to_x": "int", "to_y": "int"},
-
-    # Keyboard
-    "type":         {"text": "str"},
-    "press":        {"key": "str"},
-    "key_down":     {"key": "str"},
-    "key_up":       {"key": "str"},
-    "hotkey":       {"keys": "str"},
-    "clear":        {},
-    "select_all":   {},
-    "copy":         {},
-    "paste":        {},
-    "cut":          {},
-    "undo":         {},
-
-    # Scroll
-    "scroll":              {"x": "int", "y": "int", "delta": "int"},
-    "scroll_horizontal":   {"x": "int", "y": "int", "delta": "int"},
-
-    # Touch
-    "tap":          {"x": "int", "y": "int"},
-    "double_tap":   {"x": "int", "y": "int"},
-    "long_press":   {"x": "int", "y": "int"},
-    "swipe_up":     {"x": "int", "y": "int"},
-    "swipe_down":   {"x": "int", "y": "int"},
-    "swipe_left":   {"x": "int", "y": "int"},
-    "swipe_right":  {"x": "int", "y": "int"},
-    "pinch_in":     {"x": "int", "y": "int"},
-    "pinch_out":    {"x": "int", "y": "int"},
-    "touch_drag":   {"x": "int", "y": "int", "to_x": "int", "to_y": "int"},
-
-    # Browser
-    "go_back":      {},
-    "go_forward":   {},
-    "refresh":      {},
-    "open_url":     {"url": "str"},
-    "new_tab":      {},
-    "close_tab":    {},
-    "switch_tab":   {"tab": "str"},
-    "bookmark":     {},
-    "find_in_page": {"text": "str"},
-
-    # Storage
-    "set_cookie":           {"value": "str"},
-    "delete_cookie":        {"name": "str"},
-    "clear_cookies":        {},
-    "set_local_storage":    {"value": "str"},
-    "set_session_storage":  {"value": "str"},
-    "clear_storage":        {},
-
-    # Screen
-    "wait":         {},
-    "screenshot":   {},
-    "done":         {"result": "str"},
-    "noop":         {},
-}
-
+import json
+import re
+from webgyms.actions import ActionSpace
 
 SYSTEM_PROMPT = "You are a browser agent. You follow the user's instruction by outputting a JSON action."
 
 ACTION_FORMAT = '{"thought":"<reasoning>","action":"<name>","params":{<params>}}'
 
+# Params schema per action
+PARAMS_SCHEMA = {
+    "page.click": {"x": "int", "y": "int"},
+    "page.double_click": {"x": "int", "y": "int"},
+    "page.right_click": {"x": "int", "y": "int"},
+    "page.hover": {"x": "int", "y": "int"},
+    "page.drag": {"x": "int", "y": "int", "to_x": "int", "to_y": "int"},
+    "page.type": {"text": "str"},
+    "page.press": {"key": "str"},
+    "page.hotkey": {"keys": "str"},
+    "page.select_all": {}, "page.copy": {}, "page.paste": {},
+    "page.cut": {}, "page.undo": {}, "page.clear": {},
+    "page.scroll": {"x": "int", "y": "int", "delta": "int"},
+    "page.scroll_h": {"x": "int", "y": "int", "delta": "int"},
+    "page.find": {"text": "str"},
+    "page.tap": {"x": "int", "y": "int"},
+    "page.double_tap": {"x": "int", "y": "int"},
+    "page.long_press": {"x": "int", "y": "int"},
+    "page.swipe_up": {"x": "int", "y": "int"},
+    "page.swipe_down": {"x": "int", "y": "int"},
+    "page.swipe_left": {"x": "int", "y": "int"},
+    "page.swipe_right": {"x": "int", "y": "int"},
+    "page.pinch_in": {"x": "int", "y": "int"},
+    "page.pinch_out": {"x": "int", "y": "int"},
+    "browser.back": {}, "browser.forward": {}, "browser.refresh": {},
+    "browser.goto": {"url": "str"},
+    "browser.new_tab": {}, "browser.close_tab": {},
+    "browser.switch_tab": {"tab": "str"},
+    "browser.clear_history": {}, "browser.delete_history": {"url": "str"},
+    "browser.set_cookie": {"value": "str"},
+    "browser.delete_cookie": {"name": "str"}, "browser.clear_cookies": {},
+    "browser.set_local_storage": {"value": "str"},
+    "browser.set_session_storage": {"value": "str"},
+    "browser.clear_storage": {},
+    "browser.bookmark": {},
+    "wait": {}, "done": {"result": "str"}, "noop": {},
+}
+
 
 def action_schema_prompt(actions: ActionSpace) -> str:
-    """
-    Generate the compact action schema for the LLM prompt.
-    Kept short to save tokens during training.
-    """
-    action_lines = []
+    lines = []
     for action in actions:
         params = PARAMS_SCHEMA.get(action.name, {})
         if params:
-            param_str = ",".join(f'"{k}":{v}' for k, v in params.items())
-            action_lines.append(f'{action.name}{{{param_str}}}')
+            p = ",".join(f'"{k}":{v}' for k, v in params.items())
+            lines.append(f'{action.name}{{{p}}}')
         else:
-            action_lines.append(f'{action.name}{{}}')
-
+            lines.append(f'{action.name}{{}}')
     return (
         f"Output: {ACTION_FORMAT}\n"
-        f"Actions: {' | '.join(action_lines)}\n"
+        f"Actions: {' | '.join(lines)}\n"
         f"x,y=pixel coordinates. key=Enter|Tab|Escape|Backspace|ArrowDown|ArrowUp."
     )
 
 
 def parse_action(output: str, actions: ActionSpace, viewport: tuple[int, int]) -> dict:
-    """
-    Parse model output into an env action dict.
-
-    The model outputs: {"thought": "...", "action": "click", "params": {"x": 640, "y": 400}}
-    We convert to:     {"type": 0, "x": 640, "y": 400, "text": ""}
-
-    No fallback to random. If the model outputs invalid JSON, we
-    return a noop so the model gets zero reward for bad formatting.
-    """
-    import json
-    import re
-
+    """Parse model JSON output into env action dict."""
     W, H = viewport
-
-    # Strip markdown fences if present
     text = output.strip()
     if text.startswith("```"):
         text = re.sub(r"^```\w*\n?", "", text)
@@ -143,7 +81,6 @@ def parse_action(output: str, actions: ActionSpace, viewport: tuple[int, int]) -
     try:
         parsed = json.loads(text)
     except json.JSONDecodeError:
-        # Try to find JSON in the output
         match = re.search(r'\{[^{}]*"action"[^{}]*\}', text)
         if match:
             try:
@@ -159,7 +96,6 @@ def parse_action(output: str, actions: ActionSpace, viewport: tuple[int, int]) -
     action_name = parsed.get("action", "noop")
     params = parsed.get("params", {})
 
-    # Look up action ID
     if action_name not in actions:
         return _noop(actions)
 
@@ -167,28 +103,16 @@ def parse_action(output: str, actions: ActionSpace, viewport: tuple[int, int]) -
     x = int(params.get("x", 0)) % W
     y = int(params.get("y", 0)) % H
 
-    # Build the text field from params
-    text = ""
-    if "text" in params:
-        text = str(params["text"])
-    elif "key" in params:
-        text = str(params["key"])
-    elif "keys" in params:
-        text = str(params["keys"])
-    elif "url" in params:
-        text = str(params["url"])
-    elif "result" in params:
-        text = str(params["result"])
-    elif "tab" in params:
-        text = str(params["tab"])
-    elif "delta" in params:
-        text = str(params["delta"])
+    text_val = ""
+    for key in ("text", "key", "keys", "url", "result", "tab", "name", "value", "delta"):
+        if key in params:
+            text_val = str(params[key])
+            break
 
-    return {"type": action_id, "x": x, "y": y, "text": text}
+    return {"type": action_id, "x": x, "y": y, "text": text_val}
 
 
 def _noop(actions: ActionSpace) -> dict:
-    """Return a noop action — zero reward for bad formatting."""
     if "noop" in actions:
         return {"type": actions["noop"].id, "x": 0, "y": 0, "text": ""}
     if "done" in actions:

@@ -8,11 +8,9 @@ obs, info = env.reset(options={
     "task": "Search for penguins",
 })
 
-print(f"Task:       {info['task']}")
-print(f"URL:        {obs['url']}")
-print(f"Screenshot: {obs['screenshot'].shape}")
-print(f"HTML:       {len(obs['html'])} chars")
-print(f"HTML[:200]: {obs['html'][:200]}")
+print(f"Task: {info['task']}")
+print(f"URL:  {obs['url']}")
+print(f"HTML: {obs['html'][:200]}...")
 
 # Random agent loop
 done = False
@@ -24,6 +22,6 @@ while not done and step < 5:
     step += 1
 
     aname = env.unwrapped.actions[action["type"]].name
-    print(f"Step {step}: {aname:10s} reward={reward:.3f} url={obs['url'][:60]}")
+    print(f"Step {step}: {aname:20s} reward={reward:.3f} url={obs['url'][:50]}")
 
 env.close()
