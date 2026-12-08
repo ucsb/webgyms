@@ -58,8 +58,8 @@ class WebTaskEnv(gymnasium.Env):
         viewport: tuple[int, int] = (1280, 800),
         max_steps: int = 20,
         render_mode: Optional[str] = None,
-        obs_mode: str = "vision",  # "vision" (VLM) | "text" (LLM) | "both"
-        action_set: str | ActionSpace = "basic",  # "basic" | "desktop" | "mobile" | ActionSpace
+        action_set: str | ActionSpace = "basic",
+        **kwargs,
     ):
         super().__init__()
         self._task_gen = task_generator or click_task
@@ -67,7 +67,6 @@ class WebTaskEnv(gymnasium.Env):
         self.viewport = viewport
         self.max_steps = max_steps
         self.render_mode = render_mode
-        self.obs_mode = obs_mode
 
         # Standardized action set from registry
         if isinstance(action_set, str):
@@ -79,18 +78,12 @@ class WebTaskEnv(gymnasium.Env):
         # Schema prompt — given to the model so it knows the output format
         self.schema_prompt = action_schema_prompt(self.actions)
 
-        # Observation includes everything — researchers pick what they need
-        obs_dict = {
-            "cursor": spaces.Box(0.0, 1.0, shape=(2,), dtype=np.float32),
+        # Observation: only what the browser actually gives us — no parsing
+        self.observation_space = spaces.Dict({
+            "screenshot": spaces.Box(0, 255, shape=(H, W, 3), dtype=np.uint8),
+            "html": spaces.Text(max_length=500_000),
             "url": spaces.Text(max_length=2048),
-        }
-        if obs_mode in ("vision", "all"):
-            obs_dict["screenshot"] = spaces.Box(0, 255, shape=(H, W, 3), dtype=np.uint8)
-        if obs_mode in ("text", "all"):
-            obs_dict["text"] = spaces.Text(max_length=8192)
-        if obs_mode in ("html", "all"):
-            obs_dict["html"] = spaces.Text(max_length=100_000)
-        self.observation_space = spaces.Dict(obs_dict)
+        })
 
         # Action: {"type": int, "x": int, "y": int, "text": str}
         #   type indexes into self.actions[i]
@@ -297,83 +290,28 @@ class WebTaskEnv(gymnasium.Env):
 
     def _observe(self) -> dict:
         """
-        Return the full browser state. Researchers pick what they need.
+        Browser state — only what Playwright reliably gives us.
 
-        obs_mode controls which fields are populated:
-            "text"       → text + url + cursor
-            "html"       → html + url + cursor
-            "vision"     → screenshot + url + cursor
-            "all"        → everything
+        screenshot: raw pixels — works on every website
+        html:       full page source — works on every website
+        url:        current address — works on every website
         """
-        obs = {
-            "cursor": self._cursor.copy(),
+        try:
+            screenshot = self._run(self._browser.screenshot())
+            self._last_screenshot = screenshot
+        except Exception:
+            screenshot = np.zeros((*reversed(self.viewport), 3), dtype=np.uint8)
+
+        try:
+            html = self._run(self._browser.page.content())
+        except Exception:
+            html = ""
+
+        return {
+            "screenshot": screenshot,
+            "html": html,
             "url": self._browser.url,
         }
-
-        if self.obs_mode in ("vision", "all"):
-            try:
-                screenshot = self._run(self._browser.screenshot())
-                self._last_screenshot = screenshot
-                obs["screenshot"] = screenshot
-            except Exception:
-                pass
-
-        if self.obs_mode in ("html", "all"):
-            try:
-                obs["html"] = self._run(self._browser.page.content())[:100_000]
-            except Exception:
-                obs["html"] = ""
-
-        if self.obs_mode in ("text", "all"):
-            try:
-                obs["text"] = self._run(self._browser.page.evaluate("""() => {
-                    const lines = [];
-                    const title = document.title;
-                    if (title) lines.push('Title: ' + title);
-                    const els = document.querySelectorAll(
-                        'a, button, input, textarea, select, [role=button], [role=link], h1, h2, h3, label, nav a'
-                    );
-                    const W = innerWidth, H = innerHeight;
-                    for (const el of els) {
-                        const rect = el.getBoundingClientRect();
-                        if (rect.width === 0 || rect.height === 0) continue;
-                        const x = Math.round(rect.left + rect.width/2);
-                        const y = Math.round(rect.top + rect.height/2);
-                        if (x < 0 || y < 0 || x > W || y > H) continue;
-                        const tag = el.tagName.toLowerCase();
-                        const text = (el.textContent || '').trim().slice(0, 80);
-                        const type = el.type || '';
-                        const value = el.value || '';
-                        const placeholder = el.placeholder || '';
-                        const name = el.name || el.id || '';
-                        const focused = el === document.activeElement ? ' [FOCUSED]' : '';
-                        if (tag === 'input' || tag === 'textarea') {
-                            lines.push('[' + x + ',' + y + '] <' + tag + ' name="' + name + '"' +
-                                (type ? ' type="'+type+'"' : '') +
-                                (placeholder ? ' placeholder="'+placeholder+'"' : '') +
-                                (value ? ' value="'+value+'"' : '') + '>' + focused);
-                        } else if (tag === 'button' || el.getAttribute('role') === 'button') {
-                            lines.push('[' + x + ',' + y + '] [button] ' + text);
-                        } else if (tag === 'a' || el.getAttribute('role') === 'link') {
-                            lines.push('[' + x + ',' + y + '] [link] ' + text);
-                        } else if (tag.startsWith('h')) {
-                            lines.push('[' + x + ',' + y + '] [' + tag + '] ' + text);
-                        } else if (tag === 'label') {
-                            lines.push('[' + x + ',' + y + '] [label] ' + text);
-                        } else if (tag === 'select') {
-                            const selected = el.options[el.selectedIndex]?.text || '';
-                            lines.push('[' + x + ',' + y + '] <select name="' + name + '"> ' + selected + focused);
-                        }
-                    }
-                    const body = document.body.innerText.trim().slice(0, 1000);
-                    if (body) lines.push('---');
-                    if (body) lines.push(body);
-                    return lines.join('\\n');
-                }""")) or ""
-            except Exception:
-                obs["text"] = ""
-
-        return obs
 
     def _compute_reward(self) -> float:
         """Run the fixture's success check — the ONLY DOM call we make."""

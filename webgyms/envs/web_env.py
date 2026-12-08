@@ -1,0 +1,182 @@
+"""
+Web-v0 — Real browser environment.
+
+    env = webgyms.make("Web-v0")
+    obs, info = env.reset(options={"url": "https://www.google.com", "task": "Search for penguins"})
+
+Observation — what a real browser provides:
+    obs["screenshot"]   # np.ndarray (H, W, 3) — the rendered pixels
+    obs["html"]         # str — the page source (View Page Source)
+    obs["url"]          # str — the address bar
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Optional
+
+import gymnasium
+import numpy as np
+from gymnasium import spaces
+
+from webgyms.browser import Browser
+from webgyms.actions import ActionSpace, BASIC, DESKTOP, MOBILE
+from webgyms.spaces import WebActionSpace
+from webgyms.rewards import EmbeddingReward
+
+PRESS_KEYS = ["Enter", "Tab", "Escape", "Backspace", "Delete",
+              "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]
+
+
+class WebEnv(gymnasium.Env):
+    """Real Chromium browser. Any URL. Any task."""
+
+    metadata = {"render_modes": ["human", "rgb_array"]}
+
+    def __init__(
+        self,
+        viewport: tuple[int, int] = (1280, 800),
+        max_steps: int = 30,
+        render_mode: Optional[str] = None,
+        action_set: str | ActionSpace = "basic",
+        profile_dir: Optional[str] = None,
+        reward_mode: str = "embedding",
+        **kwargs,
+    ):
+        super().__init__()
+        self.viewport = viewport
+        self.max_steps = max_steps
+        self.render_mode = render_mode
+        self.reward_mode = reward_mode
+
+        if isinstance(action_set, str):
+            self.actions = {"basic": BASIC, "desktop": DESKTOP, "mobile": MOBILE}[action_set]
+        else:
+            self.actions = action_set
+
+        self._browser = Browser(headless=(render_mode != "human"),
+                                viewport=viewport, profile_dir=profile_dir)
+        self._loop = asyncio.new_event_loop()
+        self._launched = False
+        self._step_count = 0
+        self._task = ""
+        self._last_screenshot = None
+        self._reward_fn = None
+
+        W, H = viewport
+        self.observation_space = spaces.Dict({
+            "screenshot": spaces.Box(0, 255, shape=(H, W, 3), dtype=np.uint8),
+            "html": spaces.Text(max_length=500_000),
+            "url": spaces.Text(max_length=2048),
+        })
+        self.action_space = WebActionSpace(self.actions, W, H)
+
+    def reset(self, *, seed=None, options=None) -> tuple[dict, dict]:
+        super().reset(seed=seed, options=options)
+        self._step_count = 0
+        options = options or {}
+        self._task = options.get("task", "")
+        url = options.get("url", "about:blank")
+
+        if not self._launched:
+            self._run(self._browser.launch())
+            self._launched = True
+
+        self._run(self._browser.goto(url))
+        self._run(asyncio.sleep(1.0))
+
+        self._reward_fn = None
+        if self._task and self.reward_mode == "embedding":
+            self._reward_fn = EmbeddingReward()
+            self._reward_fn.set_goal(self._task)
+
+        obs = self._observe()
+
+        if self._reward_fn:
+            self._reward_fn.set_state(obs["html"][:2000])
+
+        return obs, {"task": self._task, "url": obs["url"]}
+
+    def step(self, action) -> tuple[dict, float, bool, bool, dict]:
+        self._step_count += 1
+
+        if isinstance(action, str):
+            from webgyms.schema import parse_action
+            action = parse_action(action, self.actions, self.viewport)
+
+        action_id = int(action["type"])
+        x = int(action.get("x", 0))
+        y = int(action.get("y", 0))
+        text = str(action.get("text", ""))
+        name = self.actions[action_id].name
+
+        try:
+            if name == "click":
+                self._run(self._browser.click(x, y))
+                self._run(asyncio.sleep(0.3))
+            elif name == "type" and text:
+                self._run(self._browser.type_text(text))
+            elif name == "press":
+                self._run(self._browser.press_key(text if text in PRESS_KEYS else "Enter"))
+                self._run(asyncio.sleep(0.3))
+            elif name == "scroll":
+                delta = int(text) if text.lstrip("-").isdigit() else 300
+                self._run(self._browser.scroll(x, y, delta))
+            elif name == "open_url" and text:
+                url = text if text.startswith("http") else f"https://{text}"
+                try:
+                    self._run(self._browser.goto(url))
+                except Exception:
+                    pass
+            elif name == "go_back":
+                self._run(self._browser.page.go_back())
+            elif name == "go_forward":
+                self._run(self._browser.page.go_forward())
+            elif name == "refresh":
+                self._run(self._browser.page.reload())
+            elif name == "wait":
+                self._run(asyncio.sleep(0.5))
+        except Exception:
+            pass
+
+        obs = self._observe()
+
+        reward = 0.0
+        if self._reward_fn:
+            r, _ = self._reward_fn.step(obs["html"][:2000])
+            reward += r
+        if self._step_count < self.max_steps and name != "done":
+            reward -= 0.01
+
+        terminated = name == "done"
+        truncated = self._step_count >= self.max_steps
+
+        return obs, reward, terminated, truncated, {
+            "action": name, "step": self._step_count,
+            "task": self._task, "url": obs["url"],
+        }
+
+    def render(self):
+        if self.render_mode == "rgb_array":
+            return self._last_screenshot
+
+    def close(self):
+        if self._launched:
+            self._run(self._browser.close())
+            self._launched = False
+        self._loop.close()
+
+    def _observe(self) -> dict:
+        try:
+            screenshot = self._run(self._browser.screenshot())
+            self._last_screenshot = screenshot
+        except Exception:
+            screenshot = np.zeros((*reversed(self.viewport), 3), dtype=np.uint8)
+        try:
+            html = self._run(self._browser.page.content())
+        except Exception:
+            html = ""
+        return {"screenshot": screenshot, "html": html, "url": self._browser.url}
+
+    def _run(self, coro):
+        return self._loop.run_until_complete(coro)

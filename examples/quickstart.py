@@ -1,19 +1,13 @@
-"""Quickstart — run a random agent on WebGyms."""
+"""Quickstart — open Google in a real browser."""
 
 import webgyms
 
-env = webgyms.make("WebClick-v0", obs_mode="text")
-obs, info = env.reset()
+env = webgyms.make("Web-v0")
+obs, info = env.reset(options={"url": "https://www.google.com", "task": "Search for penguins"})
 
-print(f"Task: {info['task']}")
-
-done = False
-while not done:
-    action = env.action_space.sample()
-    obs, reward, terminated, truncated, info = env.step(action)
-    done = terminated or truncated
-
-    if reward > 0:
-        print(f"  Reward: {reward}")
+print(f"Task:       {info['task']}")
+print(f"URL:        {obs['url']}")
+print(f"Screenshot: {obs['screenshot'].shape}")
+print(f"HTML:       {len(obs['html'])} chars")
 
 env.close()

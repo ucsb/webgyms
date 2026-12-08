@@ -3,8 +3,8 @@ WebGyms — Reinforcement learning environments for web browser tasks.
 
     import webgyms
 
-    env = webgyms.make("WebClick-v0")
-    obs, info = env.reset()
+    env = webgyms.make("Web-v0")
+    obs, info = env.reset(options={"url": "https://www.google.com", "task": "Search for penguins"})
 
     done = False
     while not done:
@@ -13,6 +13,11 @@ WebGyms — Reinforcement learning environments for web browser tasks.
         done = terminated or truncated
 
     env.close()
+
+Observation:
+    obs["screenshot"]   # np.ndarray (H, W, 3) — raw pixels
+    obs["html"]         # str — full page DOM source
+    obs["url"]          # str — current page URL
 """
 
 __version__ = "0.1.0"
