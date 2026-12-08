@@ -70,6 +70,10 @@ class WebEnv(gymnasium.Env):
             "url": spaces.Text(max_length=2048),
             "cursor": spaces.Box(low=np.array([0, 0]), high=np.array([W - 1, H - 1]), dtype=np.int32),
             "viewport": spaces.Box(low=np.array([1, 1]), high=np.array([W, H]), dtype=np.int32),
+            "cookies": spaces.Text(max_length=50_000),
+            "local_storage": spaces.Text(max_length=50_000),
+            "session_storage": spaces.Text(max_length=50_000),
+            "history": spaces.Text(max_length=50_000),
         })
         self.action_space = WebActionSpace(self.actions, W, H)
 
@@ -115,8 +119,12 @@ class WebEnv(gymnasium.Env):
         try:
             if name == "click":
                 self._cursor = np.array([x, y], dtype=np.int32)
+                before = self._browser.url
                 self._run(self._browser.click(x, y))
                 self._run(asyncio.sleep(0.3))
+                # Click may have navigated — record in history
+                if self._browser.url != before:
+                    self._browser._record_history()
             elif name == "type" and text:
                 self._run(self._browser.type_text(text))
             elif name == "press":
@@ -139,6 +147,28 @@ class WebEnv(gymnasium.Env):
                 self._run(self._browser.page.reload())
             elif name == "wait":
                 self._run(asyncio.sleep(0.5))
+            elif name == "set_cookie" and text:
+                parts = text.split("=", 1)
+                if len(parts) == 2:
+                    self._run(self._browser.set_cookie(parts[0], parts[1]))
+            elif name == "delete_cookie" and text:
+                self._run(self._browser.delete_cookies(text))
+            elif name == "clear_cookies":
+                self._run(self._browser.delete_cookies())
+            elif name == "set_local_storage" and text:
+                parts = text.split("=", 1)
+                if len(parts) == 2:
+                    self._run(self._browser.set_local_storage(parts[0], parts[1]))
+            elif name == "set_session_storage" and text:
+                parts = text.split("=", 1)
+                if len(parts) == 2:
+                    self._run(self._browser.set_session_storage(parts[0], parts[1]))
+            elif name == "clear_storage":
+                self._run(self._browser.clear_storage())
+            elif name == "clear_history":
+                self._browser.clear_history()
+            elif name == "delete_history" and text:
+                self._browser.delete_history_entry(text)
         except Exception:
             pass
 
@@ -179,13 +209,30 @@ class WebEnv(gymnasium.Env):
             html = self._run(self._browser.page.content())
         except Exception:
             html = ""
+        try:
+            cookies = self._run(self._browser.get_cookies())
+        except Exception:
+            cookies = []
+        try:
+            local_storage = self._run(self._browser.get_local_storage())
+        except Exception:
+            local_storage = {}
+        try:
+            session_storage = self._run(self._browser.get_session_storage())
+        except Exception:
+            session_storage = {}
         W, H = self.viewport
+        import json
         return {
             "screenshot": screenshot,
             "html": html,
             "url": self._browser.url,
             "cursor": self._cursor.copy(),
             "viewport": np.array([W, H], dtype=np.int32),
+            "cookies": json.dumps(cookies, default=str),
+            "local_storage": json.dumps(local_storage),
+            "session_storage": json.dumps(session_storage),
+            "history": json.dumps(self._browser.get_history(), default=str),
         }
 
     def _run(self, coro):

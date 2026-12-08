@@ -77,6 +77,14 @@ PARAMS_SCHEMA = {
     "bookmark":     {},
     "find_in_page": {"text": "str"},
 
+    # Storage
+    "set_cookie":           {"value": "str"},
+    "delete_cookie":        {"name": "str"},
+    "clear_cookies":        {},
+    "set_local_storage":    {"value": "str"},
+    "set_session_storage":  {"value": "str"},
+    "clear_storage":        {},
+
     # Screen
     "wait":         {},
     "screenshot":   {},

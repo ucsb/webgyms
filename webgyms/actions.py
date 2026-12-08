@@ -93,6 +93,18 @@ SWITCH_TAB      = _register("switch_tab",      "browser",  ("text",),           
 BOOKMARK        = _register("bookmark",        "browser",  (),                     "Bookmark the current page")
 FIND_IN_PAGE    = _register("find_in_page",    "keyboard", ("text",),              "Open find bar and search for text (Ctrl+F)")
 
+# ── History ──
+CLEAR_HISTORY   = _register("clear_history",   "browser",  (),                     "Clear all browsing history")
+DELETE_HISTORY   = _register("delete_history", "browser",  ("text",),              "Delete a URL from history")
+
+# ── Storage (cookies, localStorage, sessionStorage) ──
+SET_COOKIE      = _register("set_cookie",      "storage",  ("text",),              "Set a cookie (name=value format)")
+DELETE_COOKIE   = _register("delete_cookie",   "storage",  ("text",),              "Delete a cookie by name")
+CLEAR_COOKIES   = _register("clear_cookies",   "storage",  (),                     "Delete all cookies")
+SET_LOCAL       = _register("set_local_storage","storage",  ("text",),              "Set localStorage item (key=value)")
+SET_SESSION     = _register("set_session_storage","storage",("text",),              "Set sessionStorage item (key=value)")
+CLEAR_STORAGE   = _register("clear_storage",   "storage",  (),                     "Clear localStorage and sessionStorage")
+
 # ── Screen / viewport ──
 WAIT            = _register("wait",            "screen",   (),                     "Wait for page to update")
 SCREENSHOT      = _register("screenshot",      "screen",   (),                     "Capture the current viewport")
@@ -251,6 +263,6 @@ class ActionSpace:
 ALL = ActionSpace()
 
 # Common subsets
-DESKTOP = ActionSpace(devices=["mouse", "keyboard", "scroll", "browser", "screen"])
-MOBILE = ActionSpace(devices=["touch", "keyboard", "scroll", "browser", "screen"])
+DESKTOP = ActionSpace(devices=["mouse", "keyboard", "scroll", "browser", "storage", "screen"])
+MOBILE = ActionSpace(devices=["touch", "keyboard", "scroll", "browser", "storage", "screen"])
 BASIC = ActionSpace(names=["click", "type", "press", "scroll", "open_url", "done"])

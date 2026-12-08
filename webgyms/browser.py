@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import io
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -34,6 +35,7 @@ class Browser:
         self._context: Optional[BrowserContext] = None
         self._page: Optional[Page] = None
         self._loop = None
+        self._history: list[dict] = []
 
     # -- lifecycle --
 
@@ -83,6 +85,20 @@ class Browser:
 
     async def goto(self, url: str, wait_until: str = "domcontentloaded"):
         await self.page.goto(url, wait_until=wait_until, timeout=30_000)
+        self._record_history()
+
+    def _record_history(self):
+        """Record current page to history — like Chrome's history auto-updates."""
+        url = self.page.url
+        if url and url != "about:blank":
+            entry = {
+                "url": url,
+                "title": "",  # filled async if needed
+                "timestamp": time.time(),
+            }
+            # Don't duplicate consecutive visits to the same URL
+            if not self._history or self._history[-1]["url"] != url:
+                self._history.append(entry)
 
     @property
     def url(self) -> str:
@@ -122,6 +138,63 @@ class Browser:
     async def select_all_and_replace(self, text: str):
         await self.page.keyboard.press("ControlOrMeta+a")
         await self.page.keyboard.insert_text(text)
+
+    # -- history (auto-recorded on navigation, like Chrome) --
+
+    def get_history(self) -> list[dict]:
+        """Get browsing history. Each entry: {url, title, timestamp}."""
+        return list(self._history)
+
+    def clear_history(self):
+        """Clear all browsing history."""
+        self._history.clear()
+
+    def delete_history_entry(self, url: str):
+        """Delete a specific URL from history."""
+        self._history = [h for h in self._history if h["url"] != url]
+
+    # -- browser storage (cookies, localStorage, sessionStorage) --
+
+    async def get_cookies(self) -> list[dict]:
+        """Get all cookies for the current page."""
+        return await self._context.cookies()
+
+    async def set_cookie(self, name: str, value: str, **kwargs):
+        """Set a cookie. kwargs can include domain, path, expires, etc."""
+        from urllib.parse import urlsplit
+        domain = kwargs.pop("domain", urlsplit(self.url).hostname or "localhost")
+        await self._context.add_cookies([{"name": name, "value": value, "domain": domain, "path": "/", **kwargs}])
+
+    async def delete_cookies(self, name: str = None):
+        """Delete cookies. If name given, delete matching; otherwise clear all."""
+        if name:
+            cookies = await self._context.cookies()
+            keep = [c for c in cookies if c["name"] != name]
+            await self._context.clear_cookies()
+            if keep:
+                await self._context.add_cookies(keep)
+        else:
+            await self._context.clear_cookies()
+
+    async def get_local_storage(self) -> dict:
+        """Get all localStorage key-value pairs."""
+        return await self.page.evaluate("() => ({...localStorage})")
+
+    async def set_local_storage(self, key: str, value: str):
+        """Set a localStorage item."""
+        await self.page.evaluate("([k,v]) => localStorage.setItem(k,v)", [key, value])
+
+    async def get_session_storage(self) -> dict:
+        """Get all sessionStorage key-value pairs."""
+        return await self.page.evaluate("() => ({...sessionStorage})")
+
+    async def set_session_storage(self, key: str, value: str):
+        """Set a sessionStorage item."""
+        await self.page.evaluate("([k,v]) => sessionStorage.setItem(k,v)", [key, value])
+
+    async def clear_storage(self):
+        """Clear localStorage and sessionStorage."""
+        await self.page.evaluate("() => { localStorage.clear(); sessionStorage.clear(); }")
 
     # -- tracing (for demonstration recording) --
 

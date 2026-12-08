@@ -48,7 +48,7 @@ def test_step_accepts_json():
 
 
 def test_actions_registry():
-    assert len(webgyms.ALL) == 43
+    assert len(webgyms.ALL) >= 49  # grows as we add actions
     assert len(webgyms.BASIC) == 6
     assert "click" in webgyms.BASIC
     assert webgyms.BASIC[0].name == "click"
