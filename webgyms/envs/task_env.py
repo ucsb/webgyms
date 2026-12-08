@@ -78,17 +78,15 @@ class WebTaskEnv(gymnasium.Env):
         # Schema prompt — given to the model so it knows the output format
         self.schema_prompt = action_schema_prompt(self.actions)
 
-        # Observation: only what the browser actually gives us — no parsing
+        # Observation: what a real browser shows you
         self.observation_space = spaces.Dict({
             "screenshot": spaces.Box(0, 255, shape=(H, W, 3), dtype=np.uint8),
             "html": spaces.Text(max_length=500_000),
             "url": spaces.Text(max_length=2048),
+            "cursor": spaces.Box(low=np.array([0, 0]), high=np.array([W - 1, H - 1]), dtype=np.int32),
+            "viewport": spaces.Box(low=np.array([1, 1]), high=np.array([W, H]), dtype=np.int32),
         })
 
-        # Action: {"type": int, "x": int, "y": int, "text": str}
-        #   type indexes into self.actions[i]
-        #   x, y: pixel coordinates (for spatial actions)
-        #   text: content for text actions
         self.action_space = WebActionSpace(self.actions, W, H)
 
         self._browser: Optional[Browser] = None
@@ -96,7 +94,8 @@ class WebTaskEnv(gymnasium.Env):
         self._loop = asyncio.new_event_loop()
         self._task: Optional[Task] = None
         self._step_count = 0
-        self._cursor = np.array([0.5, 0.5], dtype=np.float32)
+        W, H = self.viewport
+        self._cursor = np.array([W // 2, H // 2], dtype=np.int32)
         self._last_screenshot: Optional[np.ndarray] = None
         self._episode_count = 0
 
@@ -104,7 +103,8 @@ class WebTaskEnv(gymnasium.Env):
         super().reset(seed=seed, options=options)
         self._episode_count += 1
         self._step_count = 0
-        self._cursor = np.array([0.5, 0.5], dtype=np.float32)
+        W, H = self.viewport
+        self._cursor = np.array([W // 2, H // 2], dtype=np.int32)
 
         # Generate a new task
         d = self._difficulty if self._difficulty >= 0 else (self._episode_count % 3)
@@ -166,24 +166,24 @@ class WebTaskEnv(gymnasium.Env):
         # Execute action — the env handles all dispatch, not the policy
         if name == "click":
             self._run(self._browser.click(x, y))
-            self._cursor = np.array([x / W, y / H], dtype=np.float32)
+            self._cursor = np.array([x, y], dtype=np.int32)
             self._run(asyncio.sleep(0.2))
         elif name == "double_click":
             self._run(self._browser.page.mouse.dblclick(x, y))
-            self._cursor = np.array([x / W, y / H], dtype=np.float32)
+            self._cursor = np.array([x, y], dtype=np.int32)
         elif name == "right_click":
             self._run(self._browser.page.mouse.click(x, y, button="right"))
-            self._cursor = np.array([x / W, y / H], dtype=np.float32)
+            self._cursor = np.array([x, y], dtype=np.int32)
         elif name == "mouse_move":
             self._run(self._browser.page.mouse.move(x, y))
-            self._cursor = np.array([x / W, y / H], dtype=np.float32)
+            self._cursor = np.array([x, y], dtype=np.int32)
         elif name == "drag":
             to_x, to_y = int(action.get("to_x", x)), int(action.get("to_y", y))
             self._run(self._browser.page.mouse.move(x, y))
             self._run(self._browser.page.mouse.down())
             self._run(self._browser.page.mouse.move(to_x, to_y, steps=10))
             self._run(self._browser.page.mouse.up())
-            self._cursor = np.array([to_x / W, to_y / H], dtype=np.float32)
+            self._cursor = np.array([to_x, to_y], dtype=np.int32)
         elif name == "type":
             if text:
                 self._run(self._browser.type_text(text))
@@ -216,7 +216,7 @@ class WebTaskEnv(gymnasium.Env):
         elif name in ("tap", "swipe_up", "swipe_down", "swipe_left", "swipe_right"):
             # Touch actions map to mouse equivalents in desktop Chromium
             self._run(self._browser.click(x, y))
-            self._cursor = np.array([x / W, y / H], dtype=np.float32)
+            self._cursor = np.array([x, y], dtype=np.int32)
         elif name == "go_back":
             self._run(self._browser.page.go_back())
         elif name == "go_forward":
@@ -307,10 +307,13 @@ class WebTaskEnv(gymnasium.Env):
         except Exception:
             html = ""
 
+        W, H = self.viewport
         return {
             "screenshot": screenshot,
             "html": html,
             "url": self._browser.url,
+            "cursor": self._cursor.copy(),
+            "viewport": np.array([W, H], dtype=np.int32),
         }
 
     def _compute_reward(self) -> float:

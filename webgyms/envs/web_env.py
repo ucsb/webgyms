@@ -54,6 +54,7 @@ class WebEnv(gymnasium.Env):
         else:
             self.actions = action_set
 
+        W, H = viewport
         self._browser = Browser(headless=(render_mode != "human"),
                                 viewport=viewport, profile_dir=profile_dir)
         self._loop = asyncio.new_event_loop()
@@ -61,13 +62,14 @@ class WebEnv(gymnasium.Env):
         self._step_count = 0
         self._task = ""
         self._last_screenshot = None
+        self._cursor = np.array([W // 2, H // 2], dtype=np.int32)
         self._reward_fn = None
-
-        W, H = viewport
         self.observation_space = spaces.Dict({
             "screenshot": spaces.Box(0, 255, shape=(H, W, 3), dtype=np.uint8),
             "html": spaces.Text(max_length=500_000),
             "url": spaces.Text(max_length=2048),
+            "cursor": spaces.Box(low=np.array([0, 0]), high=np.array([W - 1, H - 1]), dtype=np.int32),
+            "viewport": spaces.Box(low=np.array([1, 1]), high=np.array([W, H]), dtype=np.int32),
         })
         self.action_space = WebActionSpace(self.actions, W, H)
 
@@ -112,6 +114,7 @@ class WebEnv(gymnasium.Env):
 
         try:
             if name == "click":
+                self._cursor = np.array([x, y], dtype=np.int32)
                 self._run(self._browser.click(x, y))
                 self._run(asyncio.sleep(0.3))
             elif name == "type" and text:
@@ -176,7 +179,14 @@ class WebEnv(gymnasium.Env):
             html = self._run(self._browser.page.content())
         except Exception:
             html = ""
-        return {"screenshot": screenshot, "html": html, "url": self._browser.url}
+        W, H = self.viewport
+        return {
+            "screenshot": screenshot,
+            "html": html,
+            "url": self._browser.url,
+            "cursor": self._cursor.copy(),
+            "viewport": np.array([W, H], dtype=np.int32),
+        }
 
     def _run(self, coro):
         return self._loop.run_until_complete(coro)
