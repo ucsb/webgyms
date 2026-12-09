@@ -55,6 +55,36 @@ Open a visible browser window — a human can solve CAPTCHAs, then the agent con
 env = webgyms.make("Web-v0", render_mode="human", reward_fn=fn)
 ```
 
+### Site Setup
+
+Some sites require human verification on first visit. Set up once, then run headless forever:
+
+```bash
+# Open browser, solve CAPTCHAs, save session
+webgyms setup reddit.com amazon.com google.com
+
+# Check which sites work
+webgyms check wikipedia.org google.com reddit.com
+```
+
+Then use the saved profile:
+
+```python
+env = webgyms.make("Web-v0",
+    engine="camoufox",
+    profile_dir="~/.webgyms/profile",   # loads saved cookies
+    reward_fn=fn,
+)
+```
+
+### Site Compatibility
+
+| Engine | Works | Needs setup first |
+|---|---|---|
+| `chromium` | Wikipedia, Hacker News, GitHub, httpbin, DuckDuckGo | — |
+| `camoufox` | + Google, Amazon, Booking.com, PyPI | Reddit (inconsistent) |
+| Any + `profile_dir` | Most sites after human setup | Sites with aggressive bot detection |
+
 ## Observation
 
 What a real browser shows you — nothing invented:

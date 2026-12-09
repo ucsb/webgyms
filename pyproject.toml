@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "webgyms"
-version = "0.3.0"
+version = "0.3.1"
 description = "A browser simulator for training RL agents."
 readme = "README.md"
 license = {text = "MIT"}
@@ -24,6 +24,9 @@ dependencies = [
     "numpy>=1.24",
     "Pillow>=10.0",
 ]
+
+[project.scripts]
+webgyms = "webgyms.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest", "ruff"]
