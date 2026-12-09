@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>WebGyms Setup</title>
+<style>
+body { margin:0; background:#111; color:#eee; font-family:sans-serif; display:flex; flex-direction:column; align-items:center; height:100vh; }
+.bar { padding:8px 16px; background:#222; width:100%; box-sizing:border-box; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.bar strong { color:#4a9; }
+button { padding:6px 14px; background:#4a9; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:13px; }
+button:hover { background:#3b8; }
+input { padding:6px; width:180px; background:#333; color:#eee; border:1px solid #555; border-radius:4px; }
+#status { color:#8f8; font-size:12px; }
+#viewport { flex:1; width:100%; display:flex; justify-content:center; align-items:center; overflow:hidden; background:#000; }
+#screen { cursor:crosshair; max-width:100%; max-height:100%; object-fit:contain; }
+.hint { color:#666; font-size:11px; padding:4px 16px; }
+</style></head>
+<body>
+<div class="bar">
+  <strong>WebGyms</strong>
+  <span>Sites: __SITES__</span>
+  <span>Current: <strong id="current">__CURRENT__</strong></span>
+  <input id="text" placeholder="Type text..." onkeydown="if(event.key==='Enter')sendType()">
+  <button onclick="sendType()">Send</button>
+  <button onclick="sendKey('Enter')">Enter</button>
+  <button onclick="sendKey('Tab')">Tab</button>
+  <button onclick="sendKey('Backspace')">&#9003;</button>
+  <button onclick="sendKey('Escape')">Esc</button>
+  <button onclick="nextSite()" style="background:#47a">Next Site &#8594;</button>
+  <span id="status">Connecting...</span>
+</div>
+<div id="viewport">
+  <img id="screen" onclick="handleClick(event)">
+</div>
+<div class="hint">Click on the page to interact. SSH tunnel: ssh ... -L __PORT__:localhost:__PORT__</div>
+<script>
+var img = document.getElementById('screen');
+var statusEl = document.getElementById('status');
+var loading = false;
+
+function refresh() {
+  if (loading) return;
+  loading = true;
+  var next = new Image();
+  next.onload = function() { img.src = next.src; loading = false; statusEl.textContent = 'Live'; statusEl.style.color = '#8f8'; };
+  next.onerror = function() { loading = false; statusEl.textContent = 'Reconnecting...'; statusEl.style.color = '#f88'; };
+  next.src = '/screenshot?t=' + Date.now();
+}
+setInterval(refresh, 2000);
+refresh();
+
+function handleClick(e) {
+  var rect = img.getBoundingClientRect();
+  if (!img.naturalWidth) return;
+  var sx = img.naturalWidth / rect.width, sy = img.naturalHeight / rect.height;
+  var x = Math.round((e.clientX - rect.left) * sx), y = Math.round((e.clientY - rect.top) * sy);
+  statusEl.textContent = 'Clicking ' + x + ',' + y + '...';
+  fetch('/click?x=' + x + '&y=' + y).then(function(r) { return r.text(); }).then(function(t) { statusEl.textContent = t; setTimeout(refresh, 500); });
+}
+
+function sendType() {
+  var val = document.getElementById('text').value;
+  if (!val) return;
+  statusEl.textContent = 'Typing...';
+  fetch('/type?text=' + encodeURIComponent(val)).then(function(r) { return r.text(); }).then(function(t) { statusEl.textContent = t; document.getElementById('text').value = ''; setTimeout(refresh, 500); });
+}
+
+function sendKey(key) {
+  statusEl.textContent = 'Pressing ' + key + '...';
+  fetch('/press?key=' + key).then(function(r) { return r.text(); }).then(function(t) { statusEl.textContent = t; setTimeout(refresh, 500); });
+}
+
+function nextSite() {
+  statusEl.textContent = 'Loading next site...';
+  fetch('/next').then(function(r) { return r.text(); }).then(function(t) { statusEl.textContent = t; if (t === 'done') alert('All sites set up!'); setTimeout(refresh, 1500); });
+}
+</script>
+</body></html>

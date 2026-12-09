@@ -143,10 +143,10 @@ def setup_remote(args):
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html")
                 self.end_headers()
-                self.wfile.write(VIEWER_HTML.format(
-                    sites=", ".join(sites),
-                    current=sites[min(site_idx[0], len(sites)-1)],
-                ).encode())
+                html = _load_viewer_html().replace("__SITES__", ", ".join(sites))
+                html = html.replace("__CURRENT__", sites[min(site_idx[0], len(sites)-1)])
+                html = html.replace("__PORT__", str(port))
+                self.wfile.write(html.encode())
 
         def log_message(self, *a):
             pass
@@ -185,108 +185,8 @@ def setup_remote(args):
     print(f"\nProfile saved to: {profile}")
 
 
-VIEWER_HTML = """<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>WebGyms Setup</title>
-<style>
-body {{ margin:0; background:#111; color:#eee; font-family:sans-serif; display:flex; flex-direction:column; align-items:center; height:100vh; }}
-.bar {{ padding:8px 16px; background:#222; width:100%; box-sizing:border-box; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }}
-.bar strong {{ color:#4a9; }}
-button {{ padding:6px 14px; background:#4a9; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:13px; }}
-button:hover {{ background:#3b8; }}
-input {{ padding:6px; width:180px; background:#333; color:#eee; border:1px solid #555; border-radius:4px; }}
-#status {{ color:#8f8; font-size:12px; }}
-#viewport {{ flex:1; width:100%; display:flex; justify-content:center; align-items:center; overflow:hidden; background:#000; }}
-#screen {{ cursor:crosshair; max-width:100%; max-height:100%; object-fit:contain; }}
-.hint {{ color:#666; font-size:11px; padding:4px 16px; }}
-</style></head>
-<body>
-<div class="bar">
-  <strong>WebGyms</strong>
-  <span>Sites: {sites}</span>
-  <span>Current: <strong id="current">{current}</strong></span>
-  <input id="text" placeholder="Type text..." onkeydown="if(event.key==='Enter')sendType()">
-  <button onclick="sendType()">Send</button>
-  <button onclick="sendKey('Enter')">Enter</button>
-  <button onclick="sendKey('Tab')">Tab</button>
-  <button onclick="sendKey('Backspace')">⌫</button>
-  <button onclick="sendKey('Escape')">Esc</button>
-  <button onclick="nextSite()" style="background:#47a">Next Site →</button>
-  <span id="status">Connecting...</span>
-</div>
-<div id="viewport">
-  <img id="screen" onclick="handleClick(event)">
-</div>
-<div class="hint">Click on the page to interact. Use SSH tunnel: ssh ... -L {port}:localhost:{port}</div>
-<script>
-const img = document.getElementById('screen');
-const status = document.getElementById('status');
-let loading = false;
-
-function refresh() {{
-  if (loading) return;
-  loading = true;
-  const next = new Image();
-  next.onload = function() {{
-    img.src = next.src;
-    loading = false;
-    status.textContent = 'Live';
-    status.style.color = '#8f8';
-  }};
-  next.onerror = function() {{
-    loading = false;
-    status.textContent = 'Reconnecting...';
-    status.style.color = '#f88';
-  }};
-  next.src = '/screenshot?t=' + Date.now();
-}}
-
-setInterval(refresh, 2000);
-refresh();
-
-function handleClick(e) {{
-  const rect = img.getBoundingClientRect();
-  if (!img.naturalWidth) return;
-  const scaleX = img.naturalWidth / rect.width;
-  const scaleY = img.naturalHeight / rect.height;
-  const x = Math.round((e.clientX - rect.left) * scaleX);
-  const y = Math.round((e.clientY - rect.top) * scaleY);
-  status.textContent = 'Clicking ' + x + ',' + y + '...';
-  fetch('/click?x='+x+'&y='+y).then(r=>r.text()).then(t=>{{
-    status.textContent = t;
-    setTimeout(refresh, 500);
-  }}).catch(()=>{{ status.textContent='Click failed'; }});
-}}
-
-function sendType() {{
-  const input = document.getElementById('text');
-  const text = input.value;
-  if (!text) return;
-  status.textContent = 'Typing...';
-  fetch('/type?text='+encodeURIComponent(text)).then(r=>r.text()).then(t=>{{
-    status.textContent = t;
-    input.value = '';
-    setTimeout(refresh, 500);
-  }});
-}}
-
-function sendKey(key) {{
-  status.textContent = 'Pressing ' + key + '...';
-  fetch('/press?key='+key).then(r=>r.text()).then(t=>{{
-    status.textContent = t;
-    setTimeout(refresh, 500);
-  }});
-}}
-
-function nextSite() {{
-  status.textContent = 'Loading next site...';
-  fetch('/next').then(r=>r.text()).then(t=>{{
-    status.textContent = t;
-    if (t === 'done') {{ alert('All sites set up! You can close this page.'); }}
-    setTimeout(refresh, 1500);
-  }});
-}}
-</script>
-</body></html>"""
+def _load_viewer_html():
+    return (Path(__file__).parent / "viewer.html").read_text()
 
 
 def check(args):

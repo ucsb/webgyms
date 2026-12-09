@@ -20,7 +20,7 @@ Observation:
     obs["url"]          # str — current page URL
 """
 
-__version__ = "0.3.3"
+__version__ = "0.3.4"
 
 from webgyms.envs.registration import make
 from webgyms.actions import ActionSpace, BASIC, DESKTOP, MOBILE, ALL, all_actions, describe
