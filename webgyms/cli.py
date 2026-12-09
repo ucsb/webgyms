@@ -212,12 +212,14 @@ def check(args):
             loop.run_until_complete(asyncio.sleep(2))
             page_url = browser.url
             html = loop.run_until_complete(browser.page.content())
-            blocked = any(w in html.lower() for w in
-                         ["captcha", "challenge-platform", "verify you are human",
-                          "prove you're not a robot", "access denied",
-                          "please verify", "security check"])
-            if "sorry" in page_url.lower() or "challenge" in page_url.lower():
-                blocked = True
+            title = loop.run_until_complete(browser.page.title())
+            blocked = (
+                ("sorry" in page_url.lower() and "continue" in page_url.lower())
+                or "too many requests" in title.lower()
+                or "access denied" in title.lower()
+                or "just a moment" in title.lower()
+                or title.strip() == ""
+            )
             status = "BLOCKED" if blocked else "OK"
             symbol = "✗" if blocked else "✓"
             print(f"  {symbol} {site:30s} {status:10s} {page_url[:50]}")
