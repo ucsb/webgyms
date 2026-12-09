@@ -2,16 +2,16 @@
 
 **A browser simulator for training RL agents.**
 
-WebGyms gives your agent a real Chromium browser — the same thing a human uses. The agent sees the screen, reads the page source, and interacts with mouse, keyboard, and browser controls.
+WebGyms gives your agent a real browser — the same thing a human uses. The agent sees the screen, reads the page source, and interacts with mouse, keyboard, and browser controls.
 
 ```python
 import webgyms
 
 def reward_fn(obs, action, info):
-    return 1.0 if "search" in obs["url"] else 0.0
+    return 1.0 if "wikipedia.org/wiki/Penguin" in obs["url"] else 0.0
 
 env = webgyms.make("Web-v0", reward_fn=reward_fn)
-obs, info = env.reset(options={"url": "https://www.google.com", "task": "Search for penguins"})
+obs, info = env.reset(options={"url": "https://en.wikipedia.org", "task": "Find the Penguin article"})
 
 done = False
 while not done:
@@ -29,7 +29,31 @@ pip install webgyms
 playwright install chromium
 ```
 
-Requires Python 3.10+.
+Requires Python 3.10+. For best anti-bot stealth: `pip install camoufox`
+
+## Browser Engines
+
+Choose your trade-off — speed vs stealth:
+
+```python
+env = webgyms.make("Web-v0", engine="chromium",  reward_fn=fn)  # fast (default)
+env = webgyms.make("Web-v0", engine="firefox",   reward_fn=fn)  # better stealth
+env = webgyms.make("Web-v0", engine="camoufox",  reward_fn=fn)  # best stealth (C++ patched Firefox)
+```
+
+| Engine | Stealth | Speed | Sites that work |
+|---|---|---|---|
+| `chromium` | Basic | Fastest | Wikipedia, Hacker News, GitHub, httpbin, most sites |
+| `firefox` | Good | Medium | + some sites that block Chromium |
+| `camoufox` | Best | Slower | + sites with aggressive bot detection |
+
+### Human Mode
+
+Open a visible browser window — a human can solve CAPTCHAs, then the agent continues:
+
+```python
+env = webgyms.make("Web-v0", render_mode="human", reward_fn=fn)
+```
 
 ## Observation
 
@@ -37,21 +61,22 @@ What a real browser shows you — nothing invented:
 
 | Key | Type | Description |
 |---|---|---|
-| `screenshot` | `np.ndarray (H, W, 3)` | The rendered screen pixels |
+| `screenshot` | `np.ndarray (H, W, 3)` | The rendered screen |
 | `html` | `str` | Full page source (View Page Source) |
 | `url` | `str` | The address bar |
 | `cursor` | `np.ndarray [x, y]` | Cursor position in pixels |
-| `viewport` | `np.ndarray [w, h]` | Window dimensions in pixels |
+| `viewport` | `np.ndarray [w, h]` | Window dimensions |
 | `cookies` | `str` (JSON) | Browser cookies |
-| `local_storage` | `str` (JSON) | localStorage key-value pairs |
-| `session_storage` | `str` (JSON) | sessionStorage key-value pairs |
+| `local_storage` | `str` (JSON) | localStorage |
+| `session_storage` | `str` (JSON) | sessionStorage |
 | `history` | `str` (JSON) | Browsing history with timestamps |
+| `loading` | `bool` | Is the page still loading? (tab spinner) |
 
 ## Actions
 
 Two categories — the same way a human interacts with a browser.
 
-Every action is called with: `env.step({"type": <id>, "x": <px>, "y": <px>, "text": "<str>"})`
+Every action: `env.step({"type": <id>, "x": <px>, "y": <px>, "text": "<str>"})`
 
 ### `page.*` — interact with the webpage
 
@@ -65,7 +90,7 @@ Every action is called with: `env.step({"type": <id>, "x": <px>, "y": <px>, "tex
 | 5 | `page.type` | `text` | Type text into focused element |
 | 6 | `page.press` | `text` (key) | Press a key (Enter, Tab, Escape, Backspace, Delete, ArrowUp, ArrowDown, ArrowLeft, ArrowRight) |
 | 7 | `page.hotkey` | `text` (combo) | Key combination (ControlOrMeta+c, etc.) |
-| 8 | `page.select_all` | — | Select all text (Ctrl+A) |
+| 8 | `page.select_all` | — | Select all (Ctrl+A) |
 | 9 | `page.copy` | — | Copy to clipboard |
 | 10 | `page.paste` | — | Paste from clipboard |
 | 11 | `page.cut` | — | Cut to clipboard |
@@ -74,15 +99,7 @@ Every action is called with: `env.step({"type": <id>, "x": <px>, "y": <px>, "tex
 | 14 | `page.scroll` | `x, y, delta_y` | Scroll vertically (positive = down) |
 | 15 | `page.scroll_h` | `x, y, delta_x` | Scroll horizontally |
 | 16 | `page.find` | `text` | Find text on page (Ctrl+F) |
-| 17 | `page.tap` | `x, y` | Touch tap |
-| 18 | `page.double_tap` | `x, y` | Touch double-tap |
-| 19 | `page.long_press` | `x, y` | Touch long press |
-| 20 | `page.swipe_up` | `x, y` | Swipe up |
-| 21 | `page.swipe_down` | `x, y` | Swipe down |
-| 22 | `page.swipe_left` | `x, y` | Swipe left |
-| 23 | `page.swipe_right` | `x, y` | Swipe right |
-| 24 | `page.pinch_in` | `x, y` | Pinch to zoom in |
-| 25 | `page.pinch_out` | `x, y` | Pinch to zoom out |
+| 17–25 | `page.tap` ... `page.pinch_out` | `x, y` | Touch actions (tap, swipe, pinch) |
 
 ### `browser.*` — interact with the browser chrome
 
@@ -95,7 +112,7 @@ Every action is called with: `env.step({"type": <id>, "x": <px>, "y": <px>, "tex
 | 30 | `browser.new_tab` | — | Open a new tab |
 | 31 | `browser.close_tab` | — | Close the current tab |
 | 32 | `browser.switch_tab` | `text` (index) | Switch to a tab |
-| 33 | `browser.clear_history` | — | Clear all browsing history |
+| 33 | `browser.clear_history` | — | Clear browsing history |
 | 34 | `browser.delete_history` | `text` (URL) | Delete a URL from history |
 | 35 | `browser.set_cookie` | `text` (name=value) | Set a cookie |
 | 36 | `browser.delete_cookie` | `text` (name) | Delete a cookie |
@@ -116,9 +133,19 @@ Every action is called with: `env.step({"type": <id>, "x": <px>, "y": <px>, "tex
 ### Action presets
 
 ```python
-webgyms.BASIC    # 6 actions: page.click, page.type, page.press, page.scroll, browser.goto, done
-webgyms.DESKTOP  # 45 actions: all page + browser + control
-webgyms.ALL      # 45 actions: same (touch actions share page.* dispatch)
+webgyms.BASIC    # 6: page.click, page.type, page.press, page.scroll, browser.goto, done
+webgyms.DESKTOP  # 45: all page + browser + control
+webgyms.ALL      # 45: same (touch shares page.* dispatch)
+```
+
+### LLM action format
+
+Models can output a JSON string — the env parses and executes it:
+
+```python
+env.step('{"action": "page.click", "params": {"x": 450, "y": 320}}')
+env.step('{"action": "page.type", "params": {"text": "hello world"}}')
+env.step('{"action": "browser.goto", "params": {"url": "https://wikipedia.org"}}')
 ```
 
 ## Reward
@@ -130,35 +157,23 @@ def reward_fn(obs, action, info):
     """Called after every step. You decide what success looks like."""
     if "wikipedia.org/wiki/Penguin" in obs["url"]:
         return 1.0
-    if "search" in obs["url"]:
-        return 0.5
     return 0.0
 
 env = webgyms.make("Web-v0", reward_fn=reward_fn)
 ```
 
-The reward function receives the full observation, the action taken, and step info. Use whatever signal makes sense for your task — URL checks, HTML content, screenshot analysis, or call an external model.
+The reward function receives the full observation, the action taken, and step info.
 
-**Fixture environments** (`WebClick-v0`, etc.) have built-in reward from the task fixture — no reward function needed.
-
-### LLM action format
-
-Models can output a JSON string instead of a dict — the env parses it:
-
-```python
-env.step('{"action": "page.click", "params": {"x": 450, "y": 320}}')
-env.step('{"action": "page.type", "params": {"text": "hello world"}}')
-env.step('{"action": "browser.goto", "params": {"url": "https://wikipedia.org"}}')
-```
+**Fixture environments** (`WebClick-v0`, etc.) have built-in reward — no reward function needed.
 
 ## Environments
 
 ```python
 # Real browser — any URL, any task
-env = webgyms.make("Web-v0")
+env = webgyms.make("Web-v0", reward_fn=my_reward)
 env.reset(options={"url": "https://...", "task": "..."})
 
-# Fixture environments — deterministic, fast, for unit testing
+# Fixture environments — deterministic, fast, built-in reward
 env = webgyms.make("WebClick-v0")     # click a button
 env = webgyms.make("WebType-v0")      # fill a form
 env = webgyms.make("WebSearch-v0")    # search and click
