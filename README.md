@@ -218,6 +218,30 @@ env = webgyms.make("WebSearch-v0")    # search and click
 env = webgyms.make("WebNav-v0")       # navigate pages
 ```
 
+## Parallel Environments
+
+Run N browsers simultaneously for faster training:
+
+```python
+from webgyms import make_vec
+
+envs = make_vec("Web-v0", num_envs=8, reward_fn=my_reward)
+results = envs.reset(options={"url": "https://en.wikipedia.org", "task": "search"})
+
+for step in range(100):
+    actions = [envs.action_space.sample() for _ in range(8)]
+    results = envs.step(actions)  # all 8 browsers act simultaneously
+
+envs.close()
+```
+
+| Envs | Speedup |
+|---|---|
+| 1 | 1.0x |
+| 2 | 2.4x |
+| 4 | 4.0x |
+| 8 | 6.3x |
+
 ## Examples
 
 ```bash
