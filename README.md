@@ -64,8 +64,11 @@ Some sites require human verification on first visit. Set up once, then run head
 webgyms setup reddit.com amazon.com google.com
 
 # Remote VM — streams browser over HTTP, solve from your laptop
+# On the VM:
 webgyms setup --remote --port 8765 reddit.com google.com
-# → Open http://<VM_IP>:8765 in your local browser
+# On your Mac (SSH tunnel):
+ssh root@<VM_IP> -p <SSH_PORT> -i ~/.ssh/id_ed25519 -L 8765:localhost:8765
+# Then open: http://localhost:8765
 
 # Check which sites work
 webgyms check wikipedia.org google.com reddit.com
