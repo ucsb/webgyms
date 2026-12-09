@@ -1,19 +1,42 @@
 """
 Web-v0 — Real browser environment.
 
-    env = webgyms.make("Web-v0")
-    obs, info = env.reset(options={"url": "https://www.google.com", "task": "Search for penguins"})
+    def my_reward(obs, action, info):
+        if "wikipedia.org" in obs["url"]:
+            return 1.0
+        return 0.0
 
-Observation — what a real browser provides:
-    obs["screenshot"]   # np.ndarray (H, W, 3) — the rendered pixels
-    obs["html"]         # str — the page source (View Page Source)
-    obs["url"]          # str — the address bar
+    env = webgyms.make("Web-v0", reward_fn=my_reward)
+    obs, info = env.reset(options={"url": "https://www.google.com", "task": "Find Wikipedia"})
+
+    done = False
+    while not done:
+        action = env.action_space.sample()
+        obs, reward, terminated, truncated, info = env.step(action)
+        done = terminated or truncated
+
+    env.close()
+
+Observation — what a real browser shows you:
+    obs["screenshot"]       — the rendered screen
+    obs["html"]             — page source
+    obs["url"]              — address bar
+    obs["cursor"]           — cursor position [x, y]
+    obs["viewport"]         — window size [w, h]
+    obs["cookies"]          — browser cookies (JSON)
+    obs["local_storage"]    — localStorage (JSON)
+    obs["session_storage"]  — sessionStorage (JSON)
+    obs["history"]          — browsing history (JSON)
+    obs["loading"]          — is the page still loading?
+
+Reward — YOU provide the reward function. The env just executes it.
 """
 
 from __future__ import annotations
 
 import asyncio
-from typing import Optional
+import json
+from typing import Any, Callable, Optional
 
 import gymnasium
 import numpy as np
@@ -22,32 +45,43 @@ from gymnasium import spaces
 from webgyms.browser import Browser
 from webgyms.actions import ActionSpace, BASIC, DESKTOP, MOBILE
 from webgyms.spaces import WebActionSpace
-from webgyms.rewards import EmbeddingReward
 
 PRESS_KEYS = ["Enter", "Tab", "Escape", "Backspace", "Delete",
               "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]
 
+# Type: reward_fn(obs, action, info) -> float
+RewardFn = Callable[[dict, dict, dict], float]
+
+
+def _no_reward(obs, action, info):
+    raise ValueError(
+        "No reward function provided. Pass reward_fn to webgyms.make():\n\n"
+        "    def my_reward(obs, action, info):\n"
+        "        return 1.0 if 'wikipedia' in obs['url'] else 0.0\n\n"
+        "    env = webgyms.make('Web-v0', reward_fn=my_reward)\n"
+    )
+
 
 class WebEnv(gymnasium.Env):
-    """Real Chromium browser. Any URL. Any task."""
+    """Real Chromium browser. Any URL. Any task. You provide the reward."""
 
     metadata = {"render_modes": ["human", "rgb_array"]}
 
     def __init__(
         self,
+        reward_fn: RewardFn = _no_reward,
         viewport: tuple[int, int] = (1280, 800),
         max_steps: int = 30,
         render_mode: Optional[str] = None,
         action_set: str | ActionSpace = "basic",
         profile_dir: Optional[str] = None,
-        reward_mode: str = "embedding",
         **kwargs,
     ):
         super().__init__()
         self.viewport = viewport
         self.max_steps = max_steps
         self.render_mode = render_mode
-        self.reward_mode = reward_mode
+        self.reward_fn = reward_fn
 
         if isinstance(action_set, str):
             self.actions = {"basic": BASIC, "desktop": DESKTOP, "mobile": MOBILE}[action_set]
@@ -63,7 +97,7 @@ class WebEnv(gymnasium.Env):
         self._task = ""
         self._last_screenshot = None
         self._cursor = np.array([W // 2, H // 2], dtype=np.int32)
-        self._reward_fn = None
+
         self.observation_space = spaces.Dict({
             "screenshot": spaces.Box(0, 255, shape=(H, W, 3), dtype=np.uint8),
             "html": spaces.Text(max_length=500_000),
@@ -74,13 +108,15 @@ class WebEnv(gymnasium.Env):
             "local_storage": spaces.Text(max_length=50_000),
             "session_storage": spaces.Text(max_length=50_000),
             "history": spaces.Text(max_length=50_000),
-            "loading": spaces.Discrete(2),  # 0=loaded, 1=still loading
+            "loading": spaces.Discrete(2),
         })
         self.action_space = WebActionSpace(self.actions, W, H)
 
     def reset(self, *, seed=None, options=None) -> tuple[dict, dict]:
         super().reset(seed=seed, options=options)
         self._step_count = 0
+        W, H = self.viewport
+        self._cursor = np.array([W // 2, H // 2], dtype=np.int32)
         options = options or {}
         self._task = options.get("task", "")
         url = options.get("url", "about:blank")
@@ -92,16 +128,7 @@ class WebEnv(gymnasium.Env):
         self._run(self._browser.goto(url))
         self._run(asyncio.sleep(1.0))
 
-        self._reward_fn = None
-        if self._task and self.reward_mode == "embedding":
-            self._reward_fn = EmbeddingReward()
-            self._reward_fn.set_goal(self._task)
-
         obs = self._observe()
-
-        if self._reward_fn:
-            self._reward_fn.set_state(obs["html"][:2000])
-
         return obs, {"task": self._task, "url": obs["url"]}
 
     def step(self, action) -> tuple[dict, float, bool, bool, dict]:
@@ -117,8 +144,8 @@ class WebEnv(gymnasium.Env):
         text = str(action.get("text", ""))
         name = self.actions[action_id].name
 
+        # Execute action
         try:
-            # page.* — interact with the webpage
             if name == "page.click":
                 self._cursor = np.array([x, y], dtype=np.int32)
                 before = self._browser.url
@@ -164,8 +191,6 @@ class WebEnv(gymnasium.Env):
             elif name.startswith("page.tap") or name.startswith("page.swipe"):
                 self._cursor = np.array([x, y], dtype=np.int32)
                 self._run(self._browser.click(x, y))
-
-            # browser.* — interact with the browser chrome
             elif name == "browser.back":
                 self._run(self._browser.page.go_back())
             elif name == "browser.forward":
@@ -205,22 +230,18 @@ class WebEnv(gymnasium.Env):
         except Exception:
             pass
 
+        # Observe
         obs = self._observe()
+        info = {"action": name, "step": self._step_count,
+                "task": self._task, "url": obs["url"]}
 
-        reward = 0.0
-        if self._reward_fn:
-            r, _ = self._reward_fn.step(obs["html"][:2000])
-            reward += r
-        if self._step_count < self.max_steps and name != "done":
-            reward -= 0.01
+        # User's reward function
+        reward = self.reward_fn(obs, action, info)
 
         terminated = name == "done"
         truncated = self._step_count >= self.max_steps
 
-        return obs, reward, terminated, truncated, {
-            "action": name, "step": self._step_count,
-            "task": self._task, "url": obs["url"],
-        }
+        return obs, reward, terminated, truncated, info
 
     def render(self):
         if self.render_mode == "rgb_array":
@@ -254,8 +275,12 @@ class WebEnv(gymnasium.Env):
             session_storage = self._run(self._browser.get_session_storage())
         except Exception:
             session_storage = {}
+        try:
+            loading = self._run(self._browser.page.evaluate("() => document.readyState")) != "complete"
+        except Exception:
+            loading = False
+
         W, H = self.viewport
-        import json
         return {
             "screenshot": screenshot,
             "html": html,
@@ -266,16 +291,8 @@ class WebEnv(gymnasium.Env):
             "local_storage": json.dumps(local_storage),
             "session_storage": json.dumps(session_storage),
             "history": json.dumps(self._browser.get_history(), default=str),
-            "loading": self._is_loading(),
+            "loading": loading,
         }
-
-    def _is_loading(self) -> bool:
-        """Check if the page is still loading — like the spinner in the tab."""
-        try:
-            state = self._run(self._browser.page.evaluate("() => document.readyState"))
-            return state != "complete"
-        except Exception:
-            return False
 
     def _run(self, coro):
         return self._loop.run_until_complete(coro)

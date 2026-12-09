@@ -7,7 +7,10 @@ WebGyms gives your agent a real Chromium browser — the same thing a human uses
 ```python
 import webgyms
 
-env = webgyms.make("Web-v0")
+def reward_fn(obs, action, info):
+    return 1.0 if "search" in obs["url"] else 0.0
+
+env = webgyms.make("Web-v0", reward_fn=reward_fn)
 obs, info = env.reset(options={"url": "https://www.google.com", "task": "Search for penguins"})
 
 done = False
@@ -117,6 +120,26 @@ webgyms.BASIC    # 6 actions: page.click, page.type, page.press, page.scroll, br
 webgyms.DESKTOP  # 45 actions: all page + browser + control
 webgyms.ALL      # 45 actions: same (touch actions share page.* dispatch)
 ```
+
+## Reward
+
+You provide the reward function. The env just executes it.
+
+```python
+def reward_fn(obs, action, info):
+    """Called after every step. You decide what success looks like."""
+    if "wikipedia.org/wiki/Penguin" in obs["url"]:
+        return 1.0
+    if "search" in obs["url"]:
+        return 0.5
+    return 0.0
+
+env = webgyms.make("Web-v0", reward_fn=reward_fn)
+```
+
+The reward function receives the full observation, the action taken, and step info. Use whatever signal makes sense for your task — URL checks, HTML content, screenshot analysis, or call an external model.
+
+**Fixture environments** (`WebClick-v0`, etc.) have built-in reward from the task fixture — no reward function needed.
 
 ### LLM action format
 
