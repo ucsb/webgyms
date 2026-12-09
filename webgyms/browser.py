@@ -87,6 +87,17 @@ class Browser:
         await self.page.goto(url, wait_until=wait_until, timeout=30_000)
         self._record_history()
 
+    @property
+    def loading(self) -> bool:
+        """Is the page still loading? Like the spinner in the tab."""
+        try:
+            state = self._loop.run_until_complete(
+                self.page.evaluate("() => document.readyState")
+            ) if hasattr(self, '_loop') else "complete"
+            return state != "complete"
+        except Exception:
+            return False
+
     def _record_history(self):
         """Record current page to history — like Chrome's history auto-updates."""
         url = self.page.url

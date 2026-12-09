@@ -74,6 +74,7 @@ class WebEnv(gymnasium.Env):
             "local_storage": spaces.Text(max_length=50_000),
             "session_storage": spaces.Text(max_length=50_000),
             "history": spaces.Text(max_length=50_000),
+            "loading": spaces.Discrete(2),  # 0=loaded, 1=still loading
         })
         self.action_space = WebActionSpace(self.actions, W, H)
 
@@ -265,7 +266,16 @@ class WebEnv(gymnasium.Env):
             "local_storage": json.dumps(local_storage),
             "session_storage": json.dumps(session_storage),
             "history": json.dumps(self._browser.get_history(), default=str),
+            "loading": self._is_loading(),
         }
+
+    def _is_loading(self) -> bool:
+        """Check if the page is still loading — like the spinner in the tab."""
+        try:
+            state = self._run(self._browser.page.evaluate("() => document.readyState"))
+            return state != "complete"
+        except Exception:
+            return False
 
     def _run(self, coro):
         return self._loop.run_until_complete(coro)
