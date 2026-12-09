@@ -60,14 +60,19 @@ env = webgyms.make("Web-v0", render_mode="human", reward_fn=fn)
 Some sites require human verification on first visit. Set up once, then run headless forever:
 
 ```bash
-# Open browser, solve CAPTCHAs, save session
+# Local — opens a browser window, solve CAPTCHAs, session saved
 webgyms setup reddit.com amazon.com google.com
+
+# Remote VM — streams browser over HTTP, solve from your laptop
+webgyms setup --remote --port 8765 reddit.com google.com
+# → Open http://<VM_IP>:8765 in your local browser
 
 # Check which sites work
 webgyms check wikipedia.org google.com reddit.com
+webgyms check --engine camoufox google.com amazon.com
 ```
 
-Then use the saved profile:
+Then use the saved profile in your training code:
 
 ```python
 env = webgyms.make("Web-v0",
