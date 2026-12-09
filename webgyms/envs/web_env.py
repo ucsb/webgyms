@@ -70,6 +70,7 @@ class WebEnv(gymnasium.Env):
     def __init__(
         self,
         reward_fn: RewardFn = _no_reward,
+        engine: str = "chromium",
         viewport: tuple[int, int] = (1280, 800),
         max_steps: int = 30,
         render_mode: Optional[str] = None,
@@ -77,11 +78,22 @@ class WebEnv(gymnasium.Env):
         profile_dir: Optional[str] = None,
         **kwargs,
     ):
+        """
+        Args:
+            reward_fn: Your reward function — reward_fn(obs, action, info) -> float
+            engine: "chromium" (fast), "firefox" (better stealth), "camoufox" (best stealth)
+            viewport: Browser window size (width, height)
+            max_steps: Maximum steps per episode
+            render_mode: "human" opens a visible browser window (for CAPTCHA solving)
+            action_set: "basic", "desktop", "mobile", or ActionSpace instance
+            profile_dir: Path to persist cookies/sessions between runs
+        """
         super().__init__()
         self.viewport = viewport
         self.max_steps = max_steps
         self.render_mode = render_mode
         self.reward_fn = reward_fn
+        self._engine = engine
 
         if isinstance(action_set, str):
             self.actions = {"basic": BASIC, "desktop": DESKTOP, "mobile": MOBILE}[action_set]
@@ -89,7 +101,9 @@ class WebEnv(gymnasium.Env):
             self.actions = action_set
 
         W, H = viewport
-        self._browser = Browser(headless=(render_mode != "human"),
+        # render_mode="human" opens a visible window — for watching the agent or solving CAPTCHAs
+        self._browser = Browser(engine=engine,
+                                headless=(render_mode != "human"),
                                 viewport=viewport, profile_dir=profile_dir)
         self._loop = asyncio.new_event_loop()
         self._launched = False
