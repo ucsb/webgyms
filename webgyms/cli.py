@@ -84,15 +84,18 @@ def setup_remote(args):
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            if self.path == "/screenshot":
+            path = self.path.split("?")[0]  # strip query string
+            if path == "/screenshot":
                 # Serve current browser screenshot as PNG
                 raw = loop.run_until_complete(browser.page.screenshot(type="png"))
                 self.send_response(200)
                 self.send_header("Content-Type", "image/png")
-                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Cache-Control", "no-cache, no-store")
                 self.end_headers()
                 self.wfile.write(raw)
-            elif self.path == "/next":
+                return
+            elif path == "/next":
                 # Advance to next site
                 site_idx[0] += 1
                 if site_idx[0] < len(sites):
@@ -108,8 +111,7 @@ def setup_remote(args):
                     self.send_header("Content-Type", "text/plain")
                     self.end_headers()
                     self.wfile.write(b"done")
-            elif self.path.startswith("/click"):
-                # Handle clicks from the remote viewer
+            elif path == "/click":
                 from urllib.parse import parse_qs, urlsplit
                 params = parse_qs(urlsplit(self.path).query)
                 x = int(params.get("x", [640])[0])
@@ -120,7 +122,7 @@ def setup_remote(args):
                 self.send_header("Content-Type", "text/plain")
                 self.end_headers()
                 self.wfile.write(f"clicked {x},{y}".encode())
-            elif self.path.startswith("/type"):
+            elif path == "/type":
                 from urllib.parse import parse_qs, urlsplit
                 params = parse_qs(urlsplit(self.path).query)
                 text = params.get("text", [""])[0]
@@ -129,7 +131,7 @@ def setup_remote(args):
                 self.send_header("Content-Type", "text/plain")
                 self.end_headers()
                 self.wfile.write(f"typed {text}".encode())
-            elif self.path.startswith("/press"):
+            elif path == "/press":
                 from urllib.parse import parse_qs, urlsplit
                 params = parse_qs(urlsplit(self.path).query)
                 key = params.get("key", ["Enter"])[0]
