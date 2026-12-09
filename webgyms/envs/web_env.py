@@ -76,6 +76,7 @@ class WebEnv(gymnasium.Env):
         render_mode: Optional[str] = None,
         action_set: str | ActionSpace = "basic",
         profile_dir: Optional[str] = None,
+        proxy: Optional[str] = None,
         **kwargs,
     ):
         """
@@ -87,6 +88,7 @@ class WebEnv(gymnasium.Env):
             render_mode: "human" opens a visible browser window (for CAPTCHA solving)
             action_set: "basic", "desktop", "mobile", or ActionSpace instance
             profile_dir: Path to persist cookies/sessions between runs
+            proxy: Proxy URL for residential IP (e.g. "http://user:pass@proxy.com:8080")
         """
         super().__init__()
         self.viewport = viewport
@@ -104,7 +106,8 @@ class WebEnv(gymnasium.Env):
         # render_mode="human" opens a visible window — for watching the agent or solving CAPTCHAs
         self._browser = Browser(engine=engine,
                                 headless=(render_mode != "human"),
-                                viewport=viewport, profile_dir=profile_dir)
+                                viewport=viewport, profile_dir=profile_dir,
+                                proxy=proxy)
         self._loop = asyncio.new_event_loop()
         self._launched = False
         self._step_count = 0

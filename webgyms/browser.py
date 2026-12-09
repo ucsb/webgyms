@@ -33,13 +33,26 @@ class Browser:
         viewport: tuple[int, int] = (1280, 800),
         profile_dir: Optional[str] = None,
         user_agent: Optional[str] = None,
+        proxy: Optional[str] = None,
     ):
+        """
+        Args:
+            engine: "chromium", "firefox", or "camoufox"
+            headless: True for training, False for human mode
+            viewport: Browser window size (width, height)
+            profile_dir: Path to persist cookies/sessions
+            user_agent: Custom user agent string
+            proxy: Proxy URL — residential proxy avoids datacenter IP blocks
+                   e.g. "http://user:pass@proxy.com:8080"
+                        "socks5://user:pass@proxy.com:1080"
+        """
         if engine not in self.ENGINES:
             raise ValueError(f"Unknown engine '{engine}'. Choose from: {self.ENGINES}")
         self.engine = engine
         self.headless = headless
         self.viewport = {"width": viewport[0], "height": viewport[1]}
         self.profile_dir = profile_dir
+        self.proxy = proxy
         self.user_agent = user_agent or (
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
             "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -71,13 +84,20 @@ class Browser:
         )
         engine = self._pw.chromium if self.engine == "chromium" else self._pw.firefox
 
+        proxy_config = {"server": self.proxy} if self.proxy else None
+
         if self.profile_dir:
             Path(self.profile_dir).mkdir(parents=True, exist_ok=True)
+            ctx_kwargs = dict(user_agent=self.user_agent, viewport=self.viewport,
+                              accept_downloads=False, **launch_kwargs)
+            if proxy_config:
+                ctx_kwargs["proxy"] = proxy_config
             self._context = await engine.launch_persistent_context(
-                self.profile_dir, user_agent=self.user_agent,
-                viewport=self.viewport, accept_downloads=False, **launch_kwargs,
+                self.profile_dir, **ctx_kwargs,
             )
         else:
+            if proxy_config:
+                launch_kwargs["proxy"] = proxy_config
             browser = await engine.launch(**launch_kwargs)
             self._context = await browser.new_context(
                 user_agent=self.user_agent, viewport=self.viewport,
