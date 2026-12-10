@@ -191,7 +191,7 @@ class WebEnv(gymnasium.Env):
         elif name == "page.find":
             self._run(asyncio.sleep(0.3))
         elif name == "wait":
-            self._run(asyncio.sleep(0.5))
+            pass  # executor handles the sleep
 
         # Observe
         obs = self._observe()

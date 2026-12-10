@@ -1,6 +1,6 @@
 # WebGyms
 
-**A browser simulator for training RL agents.**
+**A Gymnasium-compatible browser environment for RL agents.**
 
 WebGyms gives your agent a real browser — the same thing a human uses. The agent sees the screen, reads the page source, and interacts with mouse, keyboard, and browser controls.
 
@@ -75,7 +75,7 @@ webgyms check wikipedia.org google.com reddit.com
 webgyms check --engine camoufox google.com amazon.com
 ```
 
-Then use the saved profile in your training code:
+Then use the saved profile in your code:
 
 ```python
 env = webgyms.make("Web-v0",
@@ -84,14 +84,6 @@ env = webgyms.make("Web-v0",
     reward_fn=fn,
 )
 ```
-
-### Site Compatibility
-
-| Engine | Works | Needs setup first |
-|---|---|---|
-| `chromium` | Wikipedia, Hacker News, GitHub, httpbin, DuckDuckGo | — |
-| `camoufox` | + Google, Amazon, Booking.com, PyPI | Reddit (inconsistent) |
-| Any + `profile_dir` | Most sites after human setup | Sites with aggressive bot detection |
 
 ## Observation
 
@@ -116,6 +108,22 @@ Two categories — the same way a human interacts with a browser.
 
 Every action: `env.step({"type": <id>, "x": <px>, "y": <px>, "text": "<str>"})`
 
+### Discovering Actions
+
+```python
+import webgyms
+
+# Human-readable summary
+print(webgyms.describe())
+
+# Structured info for agents — returns list of dicts with id, name,
+# category, description, params, and usage examples
+actions = webgyms.get_action_info()
+for a in actions:
+    print(f"{a['name']}: {a['description']}")
+    print(f"  Usage: {a['usage']}")
+```
+
 ### `page.*` — interact with the webpage
 
 | ID | Action | Params | Description |
@@ -126,16 +134,16 @@ Every action: `env.step({"type": <id>, "x": <px>, "y": <px>, "text": "<str>"})`
 | 3 | `page.hover` | `x, y` | Move cursor without clicking |
 | 4 | `page.drag` | `x, y, to_x, to_y` | Drag from one point to another |
 | 5 | `page.type` | `text` | Type text into focused element |
-| 6 | `page.press` | `text` (key) | Press a key (Enter, Tab, Escape, Backspace, Delete, ArrowUp, ArrowDown, ArrowLeft, ArrowRight) |
-| 7 | `page.hotkey` | `text` (combo) | Key combination (ControlOrMeta+c, etc.) |
+| 6 | `page.press` | `key` | Press a key (Enter, Tab, Escape, Backspace, Delete, ArrowUp, ArrowDown, ArrowLeft, ArrowRight) |
+| 7 | `page.hotkey` | `keys` | Key combination (ControlOrMeta+c, etc.) |
 | 8 | `page.select_all` | — | Select all (Ctrl+A) |
 | 9 | `page.copy` | — | Copy to clipboard |
 | 10 | `page.paste` | — | Paste from clipboard |
 | 11 | `page.cut` | — | Cut to clipboard |
 | 12 | `page.undo` | — | Undo last action |
 | 13 | `page.clear` | — | Clear the focused field |
-| 14 | `page.scroll` | `x, y, delta_y` | Scroll vertically (positive = down) |
-| 15 | `page.scroll_h` | `x, y, delta_x` | Scroll horizontally |
+| 14 | `page.scroll` | `x, y, delta` | Scroll vertically (positive = down) |
+| 15 | `page.scroll_h` | `x, y, delta` | Scroll horizontally |
 | 16 | `page.find` | `text` | Find text on page (Ctrl+F) |
 | 17–25 | `page.tap` ... `page.pinch_out` | `x, y` | Touch actions (tap, swipe, pinch) |
 
@@ -146,17 +154,17 @@ Every action: `env.step({"type": <id>, "x": <px>, "y": <px>, "text": "<str>"})`
 | 26 | `browser.back` | — | Go back in history |
 | 27 | `browser.forward` | — | Go forward in history |
 | 28 | `browser.refresh` | — | Reload the page |
-| 29 | `browser.goto` | `text` (URL) | Navigate to a URL |
+| 29 | `browser.goto` | `url` | Navigate to a URL |
 | 30 | `browser.new_tab` | — | Open a new tab |
 | 31 | `browser.close_tab` | — | Close the current tab |
-| 32 | `browser.switch_tab` | `text` (index) | Switch to a tab |
+| 32 | `browser.switch_tab` | `tab` (index) | Switch to a tab by index |
 | 33 | `browser.clear_history` | — | Clear browsing history |
-| 34 | `browser.delete_history` | `text` (URL) | Delete a URL from history |
-| 35 | `browser.set_cookie` | `text` (name=value) | Set a cookie |
-| 36 | `browser.delete_cookie` | `text` (name) | Delete a cookie |
+| 34 | `browser.delete_history` | `url` | Delete a URL from history |
+| 35 | `browser.set_cookie` | `value` (name=value) | Set a cookie |
+| 36 | `browser.delete_cookie` | `name` | Delete a cookie |
 | 37 | `browser.clear_cookies` | — | Clear all cookies |
-| 38 | `browser.set_local_storage` | `text` (key=value) | Set a localStorage item |
-| 39 | `browser.set_session_storage` | `text` (key=value) | Set a sessionStorage item |
+| 38 | `browser.set_local_storage` | `value` (key=value) | Set a localStorage item |
+| 39 | `browser.set_session_storage` | `value` (key=value) | Set a sessionStorage item |
 | 40 | `browser.clear_storage` | — | Clear all web storage |
 | 41 | `browser.bookmark` | — | Bookmark the current page |
 
@@ -164,11 +172,11 @@ Every action: `env.step({"type": <id>, "x": <px>, "y": <px>, "text": "<str>"})`
 
 | ID | Action | Params | Description |
 |---|---|---|---|
-| 42 | `wait` | — | Wait for page to update |
-| 43 | `done` | `text` (result) | Signal task completion |
+| 42 | `wait` | `duration` (ms) | Wait for given milliseconds (default 500) |
+| 43 | `done` | `result` | Signal task completion |
 | 44 | `noop` | — | Do nothing |
 
-### Action presets
+### Action Presets
 
 ```python
 webgyms.BASIC    # 6: page.click, page.type, page.press, page.scroll, browser.goto, done
@@ -176,7 +184,7 @@ webgyms.DESKTOP  # 45: all page + browser + control
 webgyms.ALL      # 45: same (touch shares page.* dispatch)
 ```
 
-### LLM action format
+### LLM Action Format
 
 Models can output a JSON string — the env parses and executes it:
 
@@ -184,6 +192,8 @@ Models can output a JSON string — the env parses and executes it:
 env.step('{"action": "page.click", "params": {"x": 450, "y": 320}}')
 env.step('{"action": "page.type", "params": {"text": "hello world"}}')
 env.step('{"action": "browser.goto", "params": {"url": "https://wikipedia.org"}}')
+env.step('{"action": "page.press", "params": {"key": "Enter"}}')
+env.step('{"action": "wait", "params": {"duration": 2000}}')
 ```
 
 ## Reward
@@ -218,9 +228,42 @@ env = webgyms.make("WebSearch-v0")    # search and click
 env = webgyms.make("WebNav-v0")       # navigate pages
 ```
 
+### Lifecycle State Machine
+
+The environment enforces a strict lifecycle via state machine:
+
+```
+created → ready → (stepping) → episode_done → closed
+           ↑         |              |
+           └─────────┘              |
+           └────────────────────────┘  (reset)
+```
+
+- `step()` before `reset()` raises an error
+- `step()` after `close()` raises an error
+- `close()` is idempotent (safe to call multiple times)
+
+## Tab Management
+
+The browser supports full tab management:
+
+```python
+env = webgyms.make("Web-v0", reward_fn=fn, action_set="desktop")
+obs, info = env.reset(options={"url": "https://en.wikipedia.org", "task": "open tabs"})
+
+# Open a new tab
+env.step({"type": 30, "x": 0, "y": 0, "text": ""})         # browser.new_tab
+
+# Switch to first tab
+env.step({"type": 32, "x": 0, "y": 0, "text": "0"})        # browser.switch_tab
+
+# Close current tab
+env.step({"type": 31, "x": 0, "y": 0, "text": ""})         # browser.close_tab
+```
+
 ## Parallel Environments
 
-Run N browsers simultaneously for faster training:
+Run N browsers simultaneously:
 
 ```python
 from webgyms import make_vec
@@ -235,12 +278,35 @@ for step in range(100):
 envs.close()
 ```
 
-| Envs | Speedup |
-|---|---|
-| 1 | 1.0x |
-| 2 | 2.4x |
-| 4 | 4.0x |
-| 8 | 6.3x |
+## Architecture
+
+```
+webgyms/
+  actions/              # Action definitions, registry, presets
+    defs.py             # ParamDef, ActionDef dataclasses
+    registry.py         # 45 action registrations, get_action_info()
+    space.py            # ActionSpace class, ALL/DESKTOP/MOBILE/BASIC
+  envs/                 # Gymnasium environments
+    web_env.py          # Web-v0 — real browser, custom reward
+    task_env.py         # WebClick/Type/Search/Nav-v0 — fixture envs
+  tasks/                # Task generators and fixtures
+  browser.py            # Playwright browser with tab management
+  executor.py           # Centralized action dispatch
+  states.py             # Lifecycle state machines (BrowserState, EnvironmentState)
+  schema.py             # LLM action parsing
+  spaces.py             # Gymnasium action space
+  cli.py                # CLI tools (setup, check)
+  vec.py                # Parallel environments
+```
+
+## Testing
+
+```bash
+pytest tests/unit/ -v              # 79 tests, no browser needed, <1s
+pytest tests/integration/ -v       # 55 tests, needs playwright, ~45s
+pytest tests/e2e/ -v -s            # 10 tests, real sites + visible browser
+pytest tests/ -v -m "not e2e"      # skip network-dependent tests
+```
 
 ## Examples
 

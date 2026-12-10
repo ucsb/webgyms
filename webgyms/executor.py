@@ -12,6 +12,7 @@ execute_action() instead of maintaining their own if/elif chains.
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
@@ -166,7 +167,10 @@ async def execute_action(
         pass
 
     # ── control ──
-    elif name in ("wait", "done", "noop"):
+    elif name == "wait":
+        ms = int(text) if text.lstrip("-").isdigit() else 500
+        await asyncio.sleep(max(ms, 0) / 1000.0)
+    elif name in ("done", "noop"):
         pass
 
     return None

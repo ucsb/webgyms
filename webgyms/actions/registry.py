@@ -96,7 +96,7 @@ _reg("browser.clear_storage",        "browser", (),                             
 _reg("browser.bookmark",    "browser", (),                                           "Bookmark the current page")
 
 # ── Control ──
-_reg("wait",                "control", (),                                           "Wait for page to update")
+_reg("wait",                "control", (_P("duration", "int"),),                     "Wait for given milliseconds (default 500)")
 _reg("done",                "control", (_P("result", "str"),),                       "Signal task completion with result")
 _reg("noop",                "control", (),                                           "Do nothing this step")
 
@@ -137,3 +137,61 @@ def describe() -> str:
         params = ", ".join(p.name for p in a.params) if a.params else ""
         lines.append(f"    {a.id:2d}  {a.name:<30s}  ({params:<30s})  {a.description}")
     return "\n".join(lines)
+
+
+def get_action_info() -> list[dict]:
+    """Return structured info about all available actions.
+
+    Each entry contains:
+        id, name, category, description, params (list of {name, type}),
+        and a usage example.
+
+    Useful for agents to discover what actions are available and how to use them.
+    """
+    result = []
+    for a in all_actions():
+        params_list = [{"name": p.name, "type": p.type} for p in a.params]
+
+        # Build usage example
+        example_params = {}
+        for p in a.params:
+            if p.name == "x":
+                example_params["x"] = 640
+            elif p.name == "y":
+                example_params["y"] = 400
+            elif p.name == "to_x":
+                example_params["to_x"] = 800
+            elif p.name == "to_y":
+                example_params["to_y"] = 600
+            elif p.name == "delta":
+                example_params["delta"] = 300
+            elif p.name == "duration":
+                example_params["duration"] = 1000
+            elif p.name == "text":
+                example_params["text"] = "hello world"
+            elif p.name == "key":
+                example_params["key"] = "Enter"
+            elif p.name == "keys":
+                example_params["keys"] = "ControlOrMeta+c"
+            elif p.name == "url":
+                example_params["url"] = "https://example.com"
+            elif p.name == "tab":
+                example_params["tab"] = "0"
+            elif p.name == "value":
+                example_params["value"] = "name=value"
+            elif p.name == "name":
+                example_params["name"] = "cookie_name"
+            elif p.name == "result":
+                example_params["result"] = "task complete"
+            else:
+                example_params[p.name] = ""
+
+        result.append({
+            "id": a.id,
+            "name": a.name,
+            "category": a.category,
+            "description": a.description,
+            "params": params_list,
+            "usage": {"action": a.name, "params": example_params},
+        })
+    return result

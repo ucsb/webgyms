@@ -178,7 +178,7 @@ class WebTaskEnv(gymnasium.Env):
         elif name == "page.find":
             self._run(asyncio.sleep(0.3))
         elif name == "wait":
-            self._run(asyncio.sleep(0.5))
+            pass  # executor handles the sleep
 
         # Compute reward from fixture
         reward = self._compute_reward()

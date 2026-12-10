@@ -35,6 +35,10 @@ webgyms = "webgyms.cli:main"
 [project.optional-dependencies]
 dev = ["pytest", "ruff"]
 
+[tool.pytest.ini_options]
+markers = ["e2e: end-to-end tests that hit real websites (may be slow or flaky)"]
+filterwarnings = ["ignore::DeprecationWarning:statemachine"]
+
 [project.urls]
 Homepage = "https://github.com/ucsb/webgyms"
 Documentation = "https://github.com/ucsb/webgyms"
