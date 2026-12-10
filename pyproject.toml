@@ -5,12 +5,16 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "webgyms"
 version = "0.5.0"
-description = "A browser simulator for training RL agents."
+description = "Gymnasium-compatible browser environments for reinforcement learning agents. Real browser, 45 actions, LLM-native."
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
 authors = [{name = "Naveen Mysore"}]
-keywords = ["reinforcement-learning", "browser", "web-agent", "gymnasium", "playwright"]
+keywords = [
+    "reinforcement-learning", "browser", "web-agent", "gymnasium", "playwright",
+    "openai-gym", "browser-automation", "rl-environment", "llm-agent", "web-navigation",
+    "ai-agent", "browser-control", "deep-reinforcement-learning", "machine-learning",
+]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
@@ -40,6 +44,8 @@ markers = ["e2e: end-to-end tests that hit real websites (may be slow or flaky)"
 filterwarnings = ["ignore::DeprecationWarning:statemachine"]
 
 [project.urls]
-Homepage = "https://github.com/ucsb/webgyms"
-Documentation = "https://github.com/ucsb/webgyms"
+Homepage = "https://ucsb.github.io/webgyms/"
+Repository = "https://github.com/ucsb/webgyms"
+Documentation = "https://ucsb.github.io/webgyms/"
 Issues = "https://github.com/ucsb/webgyms/issues"
+Changelog = "https://github.com/ucsb/webgyms/releases"

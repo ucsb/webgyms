@@ -1,10 +1,108 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" itemscope itemtype="https://schema.org/SoftwareSourceCode">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WebGyms — Browser Environments for RL Agents</title>
-<meta name="description" content="A Gymnasium-compatible browser environment for reinforcement learning agents. Real browser, real websites, real interactions.">
+
+<!-- Primary SEO -->
+<title>WebGyms — Gymnasium Browser Environment for Reinforcement Learning Agents</title>
+<meta name="description" content="WebGyms is an open-source, Gymnasium-compatible Python library that provides real browser environments for training reinforcement learning agents. Control Chromium, Firefox, or Camoufox with 45 actions — click, type, scroll, navigate tabs — and observe screenshots, HTML, cookies, and more. Built with Playwright.">
+<meta name="keywords" content="reinforcement learning, browser environment, gymnasium, openai gym, web agent, playwright, browser automation, RL training, web navigation, AI agent, LLM agent, browser control, python, machine learning, deep reinforcement learning, web scraping, browser simulator, multi-tab browser, action space, observation space, reward function, UCSB">
+<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+<link rel="canonical" href="https://ucsb.github.io/webgyms/">
+
+<!-- Author (hidden from display, visible to crawlers) -->
+<meta name="author" content="Naveen Mysore">
+<link rel="author" href="https://naveenmn.github.io/">
+
+<!-- Open Graph / Social -->
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ucsb.github.io/webgyms/">
+<meta property="og:title" content="WebGyms — Browser Environments for RL Agents">
+<meta property="og:description" content="Open-source Gymnasium-compatible Python library for training reinforcement learning agents in real browsers. 45 actions, rich observations, LLM-native, parallel environments.">
+<meta property="og:site_name" content="WebGyms">
+<meta property="og:locale" content="en_US">
+
+<!-- Twitter Card -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="WebGyms — Browser Environments for RL Agents">
+<meta name="twitter:description" content="Train RL agents in real browsers. Gymnasium-compatible. 45 actions. Screenshots, HTML, cookies. Chromium, Firefox, Camoufox. Open source.">
+
+<!-- Schema.org structured data (hidden, for Google rich results) -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "name": "WebGyms",
+  "alternateName": "webgyms",
+  "description": "A Gymnasium-compatible browser environment for training reinforcement learning agents with real browsers via Playwright",
+  "url": "https://ucsb.github.io/webgyms/",
+  "codeRepository": "https://github.com/ucsb/webgyms",
+  "programmingLanguage": "Python",
+  "runtimePlatform": "Python 3.10+",
+  "license": "https://opensource.org/licenses/MIT",
+  "version": "0.5.0",
+  "dateCreated": "2026-12-04",
+  "dateModified": "2026-12-10",
+  "author": {
+    "@type": "Person",
+    "name": "Naveen Mysore",
+    "url": "https://naveenmn.github.io/",
+    "sameAs": [
+      "https://www.linkedin.com/in/mysore-naveen/",
+      "https://github.com/NAVEENMN"
+    ],
+    "affiliation": {
+      "@type": "Organization",
+      "name": "University of California, Santa Barbara",
+      "alternateName": "UCSB"
+    }
+  },
+  "keywords": [
+    "reinforcement learning",
+    "browser environment",
+    "gymnasium",
+    "openai gym",
+    "web agent",
+    "playwright",
+    "browser automation",
+    "LLM agent",
+    "AI agent",
+    "Python",
+    "machine learning"
+  ],
+  "applicationCategory": "Machine Learning",
+  "operatingSystem": "Cross-platform",
+  "softwareRequirements": "Python 3.10+, Playwright, NumPy, Gymnasium"
+}
+</script>
+
+<!-- Additional schema: Person (hidden author enrichment for knowledge graph) -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Person",
+  "name": "Naveen Mysore",
+  "url": "https://naveenmn.github.io/",
+  "sameAs": [
+    "https://www.linkedin.com/in/mysore-naveen/",
+    "https://github.com/NAVEENMN"
+  ],
+  "jobTitle": "Researcher",
+  "affiliation": {
+    "@type": "Organization",
+    "name": "University of California, Santa Barbara"
+  },
+  "knowsAbout": [
+    "Reinforcement Learning",
+    "Machine Learning",
+    "Artificial Intelligence",
+    "Browser Automation",
+    "Web Agents"
+  ]
+}
+</script>
+
 <style>
   :root {
     --bg: #0d1117;
@@ -352,7 +450,23 @@ env.step(<span style="color:#a5d6ff">'{"action": "wait", "params": {"duration": 
     <a href="https://github.com/ucsb/webgyms/issues">Issues</a> &middot;
     <a href="https://github.com/ucsb/webgyms/blob/main/CONTRIBUTING.md">Contributing</a>
   </p>
-  <p style="margin-top: 12px; font-size: 0.85em;">MIT License &middot; Naveen Mysore &middot; UCSB</p>
+  <p style="margin-top: 12px; font-size: 0.85em;">
+    MIT License &middot;
+    Created by <a href="https://naveenmn.github.io/" rel="author">Naveen Mysore</a> &middot;
+    UCSB
+  </p>
+  <!-- Hidden semantic links for crawlers (not displayed) -->
+  <div aria-hidden="true" style="height:0;overflow:hidden;position:absolute">
+    <a href="https://naveenmn.github.io/" rel="author">Naveen Mysore - Personal Website</a>
+    <a href="https://www.linkedin.com/in/mysore-naveen/" rel="author">Naveen Mysore - LinkedIn</a>
+    <a href="https://github.com/NAVEENMN" rel="author">Naveen Mysore - GitHub</a>
+    <span itemscope itemtype="https://schema.org/Person">
+      <meta itemprop="name" content="Naveen Mysore">
+      <link itemprop="url" href="https://naveenmn.github.io/">
+      <link itemprop="sameAs" href="https://www.linkedin.com/in/mysore-naveen/">
+      <link itemprop="sameAs" href="https://github.com/NAVEENMN">
+    </span>
+  </div>
 </footer>
 
 </body>
