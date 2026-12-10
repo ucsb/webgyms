@@ -22,9 +22,11 @@ import numpy as np
 from gymnasium import spaces
 
 from webgyms.browser import Browser
-from webgyms.actions import ActionSpace, BASIC, DESKTOP, MOBILE, execute_action
+from webgyms.actions import ActionSpace, BASIC, DESKTOP, MOBILE
+from webgyms.executor import execute_action
 from webgyms.spaces import WebActionSpace
 from webgyms.schema import parse_action, action_schema_prompt
+from webgyms.states import EnvironmentState
 from webgyms.tasks.server import FixtureServer
 from webgyms.tasks.generators import (
     Task, click_task, type_task, search_task, nav_task, curriculum,
@@ -86,6 +88,7 @@ class WebTaskEnv(gymnasium.Env):
         self._browser: Optional[Browser] = None
         self._server: Optional[FixtureServer] = None
         self._loop = asyncio.new_event_loop()
+        self._state = EnvironmentState()
         self._task: Optional[Task] = None
         self._step_count = 0
         self._cursor = np.array([W // 2, H // 2], dtype=np.int32)
@@ -94,6 +97,7 @@ class WebTaskEnv(gymnasium.Env):
 
     def reset(self, *, seed=None, options=None) -> tuple[dict, dict]:
         super().reset(seed=seed, options=options)
+        self._state.send("reset")
         self._episode_count += 1
         self._step_count = 0
         W, H = self.viewport
@@ -142,6 +146,7 @@ class WebTaskEnv(gymnasium.Env):
         Returns:
             Standard Gymnasium (obs, reward, terminated, truncated, info) tuple.
         """
+        self._state.send("step")
         self._step_count += 1
 
         # Accept raw model JSON string — env handles parsing
@@ -180,6 +185,9 @@ class WebTaskEnv(gymnasium.Env):
         terminated = reward > 0.5 or name == "done"
         truncated = self._step_count >= self.max_steps
 
+        if terminated or truncated:
+            self._state.send("end_episode")
+
         obs = self._observe()
         info = {
             "action": name,
@@ -205,6 +213,9 @@ class WebTaskEnv(gymnasium.Env):
         return None
 
     def close(self):
+        if EnvironmentState.closed in self._state.configuration:
+            return
+        self._state.send("close")
         if self._browser:
             self._run(self._browser.close())
             self._browser = None

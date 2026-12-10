@@ -23,6 +23,7 @@ dependencies = [
     "playwright>=1.40",
     "numpy>=1.24",
     "Pillow>=10.0",
+    "python-statemachine>=2.0",
 ]
 
 [tool.setuptools.package-data]

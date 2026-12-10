@@ -17,6 +17,9 @@ from typing import Any, Optional
 import numpy as np
 from PIL import Image
 from playwright.async_api import async_playwright, Page, BrowserContext
+from statemachine.exceptions import TransitionNotAllowed
+
+from webgyms.states import BrowserState
 
 
 class Browser:
@@ -59,6 +62,7 @@ class Browser:
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
             "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
         )
+        self._state = BrowserState()
         self._pw = None
         self._camoufox = None
         self._camoufox_browser = None
@@ -69,7 +73,13 @@ class Browser:
 
     # ── lifecycle ──────────────────────────────────
 
+    @property
+    def is_launched(self) -> bool:
+        """True if the browser has been launched and is running."""
+        return BrowserState.launched in self._state.configuration
+
     async def launch(self):
+        self._state.send("launch")
         if self.engine == "camoufox":
             await self._launch_camoufox()
         else:
@@ -126,6 +136,9 @@ class Browser:
         self._active_idx = 0
 
     async def close(self):
+        if BrowserState.closed in self._state.configuration:
+            return
+        self._state.send("close")
         if self._camoufox:
             await self._camoufox.__aexit__(None, None, None)
             self._camoufox = None
@@ -141,7 +154,8 @@ class Browser:
     @property
     def page(self) -> Page:
         """The active tab's Page object."""
-        assert self._pages, "Call launch() first."
+        if not self.is_launched:
+            raise RuntimeError("Browser not launched. Call launch() first.")
         return self._pages[self._active_idx]
 
     # ── tab management ────────────────────────────

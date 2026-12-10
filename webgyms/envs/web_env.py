@@ -43,8 +43,10 @@ import numpy as np
 from gymnasium import spaces
 
 from webgyms.browser import Browser
-from webgyms.actions import ActionSpace, BASIC, DESKTOP, MOBILE, execute_action
+from webgyms.actions import ActionSpace, BASIC, DESKTOP, MOBILE
+from webgyms.executor import execute_action
 from webgyms.spaces import WebActionSpace
+from webgyms.states import EnvironmentState
 
 # Type: reward_fn(obs, action, info) -> float
 RewardFn = Callable[[dict, dict, dict], float]
@@ -108,7 +110,7 @@ class WebEnv(gymnasium.Env):
                                 viewport=viewport, profile_dir=profile_dir,
                                 proxy=proxy)
         self._loop = asyncio.new_event_loop()
-        self._launched = False
+        self._state = EnvironmentState()
         self._step_count = 0
         self._task = ""
         self._last_screenshot = None
@@ -130,6 +132,7 @@ class WebEnv(gymnasium.Env):
 
     def reset(self, *, seed=None, options=None) -> tuple[dict, dict]:
         super().reset(seed=seed, options=options)
+        self._state.send("reset")
         self._step_count = 0
         W, H = self.viewport
         self._cursor = np.array([W // 2, H // 2], dtype=np.int32)
@@ -137,9 +140,8 @@ class WebEnv(gymnasium.Env):
         self._task = options.get("task", "")
         url = options.get("url", "about:blank")
 
-        if not self._launched:
+        if not self._browser.is_launched:
             self._run(self._browser.launch())
-            self._launched = True
 
         self._run(self._browser.goto(url))
         self._run(asyncio.sleep(1.0))
@@ -148,6 +150,7 @@ class WebEnv(gymnasium.Env):
         return obs, {"task": self._task, "url": obs["url"]}
 
     def step(self, action) -> tuple[dict, float, bool, bool, dict]:
+        self._state.send("step")
         self._step_count += 1
 
         if isinstance(action, str):
@@ -201,6 +204,9 @@ class WebEnv(gymnasium.Env):
         terminated = name == "done"
         truncated = self._step_count >= self.max_steps
 
+        if terminated or truncated:
+            self._state.send("end_episode")
+
         return obs, reward, terminated, truncated, info
 
     def render(self):
@@ -208,9 +214,11 @@ class WebEnv(gymnasium.Env):
             return self._last_screenshot
 
     def close(self):
-        if self._launched:
+        if EnvironmentState.closed in self._state.configuration:
+            return
+        self._state.send("close")
+        if self._browser.is_launched:
             self._run(self._browser.close())
-            self._launched = False
         self._loop.close()
 
     def _observe(self) -> dict:
