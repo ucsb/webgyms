@@ -31,7 +31,7 @@ Key functions:
     webgyms.describe()          # human-readable action summary
 """
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 from webgyms.envs.registration import make
 from webgyms.vec import make_vec
