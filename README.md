@@ -315,11 +315,34 @@ python examples/quickstart.py      # see full observation from Google
 python examples/live_google.py     # random agent on Google
 ```
 
+## Contributing
+
+We welcome contributions! See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide.
+
+**Quick start:**
+
+```bash
+git clone https://github.com/ucsb/webgyms.git
+cd webgyms
+python -m venv venv && source venv/bin/activate
+pip install -e ".[dev]"
+playwright install chromium
+pytest tests/unit/ tests/integration/ -v
+```
+
+**Ways to contribute:**
+- Report bugs or suggest features via [Issues](https://github.com/ucsb/webgyms/issues)
+- Submit pull requests — add tests for new functionality
+- Improve documentation or add examples
+- Add new browser actions or environment types
+
+See the [project website](https://ucsb.github.io/webgyms/) for full documentation.
+
 ## Citation
 
 ```bibtex
 @misc{webgyms,
-  title={WebGyms: A Browser Simulator for Reinforcement Learning},
+  title={WebGyms: A Browser Environment for Reinforcement Learning},
   author={Naveen Mysore},
   year={2026},
   url={https://github.com/ucsb/webgyms}
@@ -328,4 +351,4 @@ python examples/live_google.py     # random agent on Google
 
 ## License
 
-MIT
+MIT — see [LICENSE](LICENSE) for details.
