@@ -1,5 +1,5 @@
 """
-Browser engine — supports multiple engines and human mode.
+Browser engine — supports multiple engines, tab management, and human mode.
 
     browser = Browser(engine="chromium")     # fast, some sites block
     browser = Browser(engine="firefox")      # better stealth
@@ -9,12 +9,10 @@ Browser engine — supports multiple engines and human mode.
 
 from __future__ import annotations
 
-import asyncio
-import base64
 import io
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import numpy as np
 from PIL import Image
@@ -22,7 +20,11 @@ from playwright.async_api import async_playwright, Page, BrowserContext
 
 
 class Browser:
-    """Real browser — Chromium, Firefox, or Camoufox."""
+    """Real browser — Chromium, Firefox, or Camoufox.
+
+    All actions target the **active tab**. Use the tab management methods
+    (new_tab, close_tab, switch_tab) to control which tab is active.
+    """
 
     ENGINES = ("chromium", "firefox", "camoufox")
 
@@ -59,11 +61,13 @@ class Browser:
         )
         self._pw = None
         self._camoufox = None
+        self._camoufox_browser = None
         self._context: Optional[BrowserContext] = None
-        self._page: Optional[Page] = None
+        self._pages: list[Page] = []
+        self._active_idx: int = 0
         self._history: list[dict] = []
 
-    # -- lifecycle --
+    # ── lifecycle ──────────────────────────────────
 
     async def launch(self):
         if self.engine == "camoufox":
@@ -108,37 +112,108 @@ class Browser:
             Object.defineProperty(navigator, 'webdriver', {get: () => undefined});
             window.chrome = {runtime: {}};
         """)
-        self._page = await self._context.new_page()
+        page = await self._context.new_page()
+        self._pages = [page]
+        self._active_idx = 0
 
     async def _launch_camoufox(self):
         from camoufox.async_api import AsyncCamoufox
         self._camoufox = AsyncCamoufox(headless=self.headless)
-        browser = await self._camoufox.__aenter__()
-        self._page = await browser.new_page()
-        await self._page.set_viewport_size(self.viewport)
+        self._camoufox_browser = await self._camoufox.__aenter__()
+        page = await self._camoufox_browser.new_page()
+        await page.set_viewport_size(self.viewport)
+        self._pages = [page]
+        self._active_idx = 0
 
     async def close(self):
         if self._camoufox:
             await self._camoufox.__aexit__(None, None, None)
             self._camoufox = None
+            self._camoufox_browser = None
         if self._context:
             await self._context.close()
         if self._pw:
             await self._pw.stop()
-        self._page = self._context = self._pw = None
+        self._pages = []
+        self._active_idx = 0
+        self._context = self._pw = None
 
     @property
     def page(self) -> Page:
-        assert self._page, "Call launch() first."
-        return self._page
+        """The active tab's Page object."""
+        assert self._pages, "Call launch() first."
+        return self._pages[self._active_idx]
 
-    # -- navigation --
+    # ── tab management ────────────────────────────
+
+    @property
+    def tab_count(self) -> int:
+        """Number of open tabs."""
+        return len(self._pages)
+
+    @property
+    def active_tab(self) -> int:
+        """Index of the active tab."""
+        return self._active_idx
+
+    async def new_tab(self, url: str = "about:blank") -> int:
+        """Open a new tab and make it active. Returns the new tab's index."""
+        if self._camoufox_browser:
+            page = await self._camoufox_browser.new_page()
+            await page.set_viewport_size(self.viewport)
+        elif self._context:
+            page = await self._context.new_page()
+        else:
+            raise RuntimeError("Browser not launched.")
+        self._pages.append(page)
+        self._active_idx = len(self._pages) - 1
+        if url != "about:blank":
+            await self.goto(url)
+        return self._active_idx
+
+    async def close_tab(self, index: Optional[int] = None) -> None:
+        """Close a tab. Defaults to the active tab.
+
+        After closing, switches to the nearest remaining tab.
+        Raises RuntimeError if closing the last tab.
+        """
+        if len(self._pages) <= 1:
+            raise RuntimeError("Cannot close the last tab.")
+        idx = index if index is not None else self._active_idx
+        if idx < 0 or idx >= len(self._pages):
+            raise IndexError(f"Tab index {idx} out of range (0-{len(self._pages) - 1}).")
+        page = self._pages.pop(idx)
+        await page.close()
+        # Adjust active index
+        if self._active_idx >= len(self._pages):
+            self._active_idx = len(self._pages) - 1
+        elif self._active_idx > idx:
+            self._active_idx -= 1
+
+    async def switch_tab(self, index: int) -> None:
+        """Switch to the tab at the given index."""
+        if index < 0 or index >= len(self._pages):
+            raise IndexError(f"Tab index {index} out of range (0-{len(self._pages) - 1}).")
+        self._active_idx = index
+        await self._pages[self._active_idx].bring_to_front()
+
+    # ── navigation ────────────────────────────────
 
     async def goto(self, url: str, wait_until: str = "domcontentloaded"):
         await self.page.goto(url, wait_until=wait_until, timeout=30_000)
-        self._record_history()
+        self.record_history()
 
-    def _record_history(self):
+    async def go_back(self):
+        await self.page.go_back()
+
+    async def go_forward(self):
+        await self.page.go_forward()
+
+    async def reload(self):
+        await self.page.reload()
+
+    def record_history(self):
+        """Record the current URL in browsing history."""
         url = self.page.url
         if url and url != "about:blank":
             if not self._history or self._history[-1]["url"] != url:
@@ -148,17 +223,46 @@ class Browser:
     def url(self) -> str:
         return self.page.url
 
-    # -- observation --
+    # ── observation ───────────────────────────────
 
     async def screenshot(self) -> np.ndarray:
         raw = await self.page.screenshot(type="png", timeout=10_000)
         img = Image.open(io.BytesIO(raw)).convert("RGB")
         return np.array(img)
 
-    # -- actions --
+    async def content(self) -> str:
+        """Return the full HTML source of the active page."""
+        return await self.page.content()
+
+    async def is_loading(self) -> bool:
+        """Return True if the active page is still loading."""
+        return await self.page.evaluate("() => document.readyState") != "complete"
+
+    async def evaluate(self, expression: str) -> Any:
+        """Run a JS expression on the active page and return the result."""
+        return await self.page.evaluate(expression)
+
+    # ── page actions — mouse ─────────────────────
 
     async def click(self, x: int, y: int):
         await self.page.mouse.click(x, y)
+
+    async def double_click(self, x: int, y: int):
+        await self.page.mouse.dblclick(x, y)
+
+    async def right_click(self, x: int, y: int):
+        await self.page.mouse.click(x, y, button="right")
+
+    async def hover(self, x: int, y: int):
+        await self.page.mouse.move(x, y)
+
+    async def drag(self, x: int, y: int, to_x: int, to_y: int, steps: int = 10):
+        await self.page.mouse.move(x, y)
+        await self.page.mouse.down()
+        await self.page.mouse.move(to_x, to_y, steps=steps)
+        await self.page.mouse.up()
+
+    # ── page actions — keyboard ──────────────────
 
     async def type_text(self, text: str):
         await self.page.keyboard.insert_text(text)
@@ -166,15 +270,21 @@ class Browser:
     async def press_key(self, key: str):
         await self.page.keyboard.press(key)
 
-    async def scroll(self, x: int, y: int, delta_y: int):
-        await self.page.mouse.move(x, y)
-        await self.page.mouse.wheel(0, delta_y)
-
     async def select_all_and_replace(self, text: str):
         await self.page.keyboard.press("ControlOrMeta+a")
         await self.page.keyboard.insert_text(text)
 
-    # -- history --
+    # ── page actions — scroll ────────────────────
+
+    async def scroll(self, x: int, y: int, delta_y: int):
+        await self.page.mouse.move(x, y)
+        await self.page.mouse.wheel(0, delta_y)
+
+    async def scroll_horizontal(self, x: int, y: int, delta_x: int):
+        await self.page.mouse.move(x, y)
+        await self.page.mouse.wheel(delta_x, 0)
+
+    # ── history ───────────────────────────────────
 
     def get_history(self) -> list[dict]:
         return list(self._history)
@@ -185,7 +295,7 @@ class Browser:
     def delete_history_entry(self, url: str):
         self._history = [h for h in self._history if h["url"] != url]
 
-    # -- storage --
+    # ── cookies ───────────────────────────────────
 
     async def get_cookies(self) -> list[dict]:
         if self._context:
@@ -197,9 +307,11 @@ class Browser:
             return
         from urllib.parse import urlsplit
         domain = kwargs.pop("domain", urlsplit(self.url).hostname or "localhost")
-        await self._context.add_cookies([{"name": name, "value": value, "domain": domain, "path": "/", **kwargs}])
+        await self._context.add_cookies([{
+            "name": name, "value": value, "domain": domain, "path": "/", **kwargs,
+        }])
 
-    async def delete_cookies(self, name: str = None):
+    async def delete_cookies(self, name: Optional[str] = None):
         if not self._context:
             return
         if name:
@@ -210,6 +322,8 @@ class Browser:
                 await self._context.add_cookies(keep)
         else:
             await self._context.clear_cookies()
+
+    # ── web storage ───────────────────────────────
 
     async def get_local_storage(self) -> dict:
         return await self.page.evaluate("() => ({...localStorage})")

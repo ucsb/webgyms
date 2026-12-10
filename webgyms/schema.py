@@ -3,6 +3,8 @@ Action output schema for LLM policies.
 
 The model outputs a JSON object:
     {"thought": "...", "action": "page.click", "params": {"x": 640, "y": 400}}
+
+Parameter definitions are derived from ActionDef.params — single source of truth.
 """
 
 from __future__ import annotations
@@ -15,51 +17,13 @@ SYSTEM_PROMPT = "You are a browser agent. You follow the user's instruction by o
 
 ACTION_FORMAT = '{"thought":"<reasoning>","action":"<name>","params":{<params>}}'
 
-# Params schema per action
-PARAMS_SCHEMA = {
-    "page.click": {"x": "int", "y": "int"},
-    "page.double_click": {"x": "int", "y": "int"},
-    "page.right_click": {"x": "int", "y": "int"},
-    "page.hover": {"x": "int", "y": "int"},
-    "page.drag": {"x": "int", "y": "int", "to_x": "int", "to_y": "int"},
-    "page.type": {"text": "str"},
-    "page.press": {"key": "str"},
-    "page.hotkey": {"keys": "str"},
-    "page.select_all": {}, "page.copy": {}, "page.paste": {},
-    "page.cut": {}, "page.undo": {}, "page.clear": {},
-    "page.scroll": {"x": "int", "y": "int", "delta": "int"},
-    "page.scroll_h": {"x": "int", "y": "int", "delta": "int"},
-    "page.find": {"text": "str"},
-    "page.tap": {"x": "int", "y": "int"},
-    "page.double_tap": {"x": "int", "y": "int"},
-    "page.long_press": {"x": "int", "y": "int"},
-    "page.swipe_up": {"x": "int", "y": "int"},
-    "page.swipe_down": {"x": "int", "y": "int"},
-    "page.swipe_left": {"x": "int", "y": "int"},
-    "page.swipe_right": {"x": "int", "y": "int"},
-    "page.pinch_in": {"x": "int", "y": "int"},
-    "page.pinch_out": {"x": "int", "y": "int"},
-    "browser.back": {}, "browser.forward": {}, "browser.refresh": {},
-    "browser.goto": {"url": "str"},
-    "browser.new_tab": {}, "browser.close_tab": {},
-    "browser.switch_tab": {"tab": "str"},
-    "browser.clear_history": {}, "browser.delete_history": {"url": "str"},
-    "browser.set_cookie": {"value": "str"},
-    "browser.delete_cookie": {"name": "str"}, "browser.clear_cookies": {},
-    "browser.set_local_storage": {"value": "str"},
-    "browser.set_session_storage": {"value": "str"},
-    "browser.clear_storage": {},
-    "browser.bookmark": {},
-    "wait": {}, "done": {"result": "str"}, "noop": {},
-}
-
 
 def action_schema_prompt(actions: ActionSpace) -> str:
+    """Generate a prompt describing the available actions and their parameters."""
     lines = []
     for action in actions:
-        params = PARAMS_SCHEMA.get(action.name, {})
-        if params:
-            p = ",".join(f'"{k}":{v}' for k, v in params.items())
+        if action.params:
+            p = ",".join(f'"{pd.name}":{pd.type}' for pd in action.params)
             lines.append(f'{action.name}{{{p}}}')
         else:
             lines.append(f'{action.name}{{}}')
@@ -71,7 +35,12 @@ def action_schema_prompt(actions: ActionSpace) -> str:
 
 
 def parse_action(output: str, actions: ActionSpace, viewport: tuple[int, int]) -> dict:
-    """Parse model JSON output into env action dict."""
+    """Parse model JSON output into env action dict.
+
+    Returns:
+        {"type": int, "x": int, "y": int, "text": str, ...}
+        Extra keys like "to_x", "to_y" are included for drag actions.
+    """
     W, H = viewport
     text = output.strip()
     if text.startswith("```"):
@@ -99,17 +68,26 @@ def parse_action(output: str, actions: ActionSpace, viewport: tuple[int, int]) -
     if action_name not in actions:
         return _noop(actions)
 
-    action_id = actions[action_name].id
+    action_def = actions[action_name]
+    action_id = action_def.id
     x = int(params.get("x", 0)) % W
     y = int(params.get("y", 0)) % H
 
+    # Extract text value from the first matching str-typed param
     text_val = ""
-    for key in ("text", "key", "keys", "url", "result", "tab", "name", "value", "delta"):
-        if key in params:
-            text_val = str(params[key])
+    for pd in action_def.params:
+        if pd.type == "str" and pd.name in params:
+            text_val = str(params[pd.name])
             break
 
-    return {"type": action_id, "x": x, "y": y, "text": text_val}
+    result = {"type": action_id, "x": x, "y": y, "text": text_val}
+
+    # Extract extra int params beyond x/y (e.g. to_x, to_y for drag)
+    for pd in action_def.params:
+        if pd.type == "int" and pd.name not in ("x", "y") and pd.name in params:
+            result[pd.name] = int(params[pd.name])
+
+    return result
 
 
 def _noop(actions: ActionSpace) -> dict:

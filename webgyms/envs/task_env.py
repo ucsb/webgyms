@@ -22,16 +22,13 @@ import numpy as np
 from gymnasium import spaces
 
 from webgyms.browser import Browser
-from webgyms.actions import ActionSpace, BASIC, DESKTOP, MOBILE
+from webgyms.actions import ActionSpace, BASIC, DESKTOP, MOBILE, execute_action
 from webgyms.spaces import WebActionSpace
 from webgyms.schema import parse_action, action_schema_prompt
 from webgyms.tasks.server import FixtureServer
 from webgyms.tasks.generators import (
     Task, click_task, type_task, search_task, nav_task, curriculum,
 )
-
-PRESS_KEYS = ["Enter", "Tab", "Escape", "Backspace", "Delete",
-              "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]
 
 
 class WebTaskEnv(gymnasium.Env):
@@ -68,17 +65,14 @@ class WebTaskEnv(gymnasium.Env):
         self.max_steps = max_steps
         self.render_mode = render_mode
 
-        # Standardized action set from registry
         if isinstance(action_set, str):
             self.actions = {"basic": BASIC, "desktop": DESKTOP, "mobile": MOBILE}[action_set]
         else:
             self.actions = action_set
 
         W, H = viewport
-        # Schema prompt — given to the model so it knows the output format
         self.schema_prompt = action_schema_prompt(self.actions)
 
-        # Observation: what a real browser shows you
         self.observation_space = spaces.Dict({
             "screenshot": spaces.Box(0, 255, shape=(H, W, 3), dtype=np.uint8),
             "html": spaces.Text(max_length=500_000),
@@ -94,7 +88,6 @@ class WebTaskEnv(gymnasium.Env):
         self._loop = asyncio.new_event_loop()
         self._task: Optional[Task] = None
         self._step_count = 0
-        W, H = self.viewport
         self._cursor = np.array([W // 2, H // 2], dtype=np.int32)
         self._last_screenshot: Optional[np.ndarray] = None
         self._episode_count = 0
@@ -159,80 +152,28 @@ class WebTaskEnv(gymnasium.Env):
         x = int(action.get("x", 0))
         y = int(action.get("y", 0))
         text = str(action.get("text", ""))
-        action_def = self.actions[action_id]
-        name = action_def.name
-        W, H = self.viewport
+        name = self.actions[action_id].name
 
-        # page.* — interact with the webpage
-        if name == "page.click":
-            self._run(self._browser.click(x, y))
-            self._cursor = np.array([x, y], dtype=np.int32)
+        # Build extra params for actions that need them (e.g. drag)
+        extra = {}
+        for key in ("to_x", "to_y"):
+            if key in action:
+                extra[key] = int(action[key])
+
+        # Execute via centralized dispatcher
+        cursor_pos = self._run(execute_action(
+            self._browser, name, x, y, text, extra=extra,
+        ))
+        if cursor_pos is not None:
+            self._cursor = np.array(cursor_pos, dtype=np.int32)
+
+        # Post-action timing
+        if name in ("page.click", "page.press"):
             self._run(asyncio.sleep(0.2))
-        elif name == "page.double_click":
-            self._run(self._browser.page.mouse.dblclick(x, y))
-            self._cursor = np.array([x, y], dtype=np.int32)
-        elif name == "page.right_click":
-            self._run(self._browser.page.mouse.click(x, y, button="right"))
-            self._cursor = np.array([x, y], dtype=np.int32)
-        elif name == "page.hover":
-            self._run(self._browser.page.mouse.move(x, y))
-            self._cursor = np.array([x, y], dtype=np.int32)
-        elif name == "page.drag":
-            to_x, to_y = int(action.get("to_x", x)), int(action.get("to_y", y))
-            self._run(self._browser.page.mouse.move(x, y))
-            self._run(self._browser.page.mouse.down())
-            self._run(self._browser.page.mouse.move(to_x, to_y, steps=10))
-            self._run(self._browser.page.mouse.up())
-            self._cursor = np.array([to_x, to_y], dtype=np.int32)
-        elif name == "page.type" and text:
-            self._run(self._browser.type_text(text))
-        elif name == "page.press":
-            self._run(self._browser.press_key(text if text in PRESS_KEYS else "Enter"))
-            self._run(asyncio.sleep(0.2))
-        elif name == "page.hotkey" and text:
-            self._run(self._browser.press_key(text))
-        elif name == "page.clear":
-            self._run(self._browser.select_all_and_replace(""))
-        elif name == "page.select_all":
-            self._run(self._browser.press_key("ControlOrMeta+a"))
-        elif name == "page.copy":
-            self._run(self._browser.press_key("ControlOrMeta+c"))
-        elif name == "page.paste":
-            self._run(self._browser.press_key("ControlOrMeta+v"))
-        elif name == "page.cut":
-            self._run(self._browser.press_key("ControlOrMeta+x"))
-        elif name == "page.undo":
-            self._run(self._browser.press_key("ControlOrMeta+z"))
-        elif name == "page.scroll":
-            delta = int(text) if text.lstrip("-").isdigit() else 300
-            self._run(self._browser.scroll(x, y, delta))
-        elif name == "page.find" and text:
-            self._run(self._browser.press_key("ControlOrMeta+f"))
+        elif name == "page.find":
             self._run(asyncio.sleep(0.3))
-            self._run(self._browser.type_text(text))
-        elif name.startswith("page.tap") or name.startswith("page.swipe"):
-            self._run(self._browser.click(x, y))
-            self._cursor = np.array([x, y], dtype=np.int32)
-        # browser.* — interact with browser chrome
-        elif name == "browser.back":
-            self._run(self._browser.page.go_back())
-        elif name == "browser.forward":
-            self._run(self._browser.page.go_forward())
-        elif name == "browser.refresh":
-            self._run(self._browser.page.reload())
-        elif name == "browser.goto" and text:
-            url = text if text.startswith("http") else f"https://{text}"
-            try:
-                self._run(self._browser.goto(url))
-            except Exception:
-                pass
-        elif name == "browser.new_tab":
-            self._run(self._browser._context.new_page())
-        # control
         elif name == "wait":
             self._run(asyncio.sleep(0.5))
-        elif name in ("done", "noop"):
-            pass
 
         # Compute reward from fixture
         reward = self._compute_reward()
@@ -249,12 +190,6 @@ class WebTaskEnv(gymnasium.Env):
         return obs, reward, terminated, truncated, info
 
     def render(self) -> Optional[np.ndarray]:
-        """
-        Render the environment.
-
-        render_mode="human"     → prints text obs to stdout (like Gym's text rendering)
-        render_mode="rgb_array" → returns screenshot as numpy array
-        """
         if self.render_mode == "human":
             obs = self._observe()
             if "text" in obs:
@@ -279,13 +214,6 @@ class WebTaskEnv(gymnasium.Env):
         self._loop.close()
 
     def _observe(self) -> dict:
-        """
-        Browser state — only what Playwright reliably gives us.
-
-        screenshot: raw pixels — works on every website
-        html:       full page source — works on every website
-        url:        current address — works on every website
-        """
         try:
             screenshot = self._run(self._browser.screenshot())
             self._last_screenshot = screenshot
@@ -293,7 +221,7 @@ class WebTaskEnv(gymnasium.Env):
             screenshot = np.zeros((*reversed(self.viewport), 3), dtype=np.uint8)
 
         try:
-            html = self._run(self._browser.page.content())
+            html = self._run(self._browser.content())
         except Exception:
             html = ""
 
@@ -311,9 +239,7 @@ class WebTaskEnv(gymnasium.Env):
         if not self._task:
             return 0.0
         try:
-            result = self._run(
-                self._browser.page.evaluate(self._task.success_fn)
-            )
+            result = self._run(self._browser.evaluate(self._task.success_fn))
             return 1.0 if result else 0.0
         except Exception:
             return 0.0

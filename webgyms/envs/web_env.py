@@ -43,14 +43,14 @@ import numpy as np
 from gymnasium import spaces
 
 from webgyms.browser import Browser
-from webgyms.actions import ActionSpace, BASIC, DESKTOP, MOBILE
+from webgyms.actions import ActionSpace, BASIC, DESKTOP, MOBILE, execute_action
 from webgyms.spaces import WebActionSpace
-
-PRESS_KEYS = ["Enter", "Tab", "Escape", "Backspace", "Delete",
-              "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]
 
 # Type: reward_fn(obs, action, info) -> float
 RewardFn = Callable[[dict, dict, dict], float]
+
+# Actions that move the mouse — get a post-action delay for navigation
+_NAVIGATION_ACTIONS = frozenset({"page.click", "page.press", "page.hotkey"})
 
 
 def _no_reward(obs, action, info):
@@ -103,7 +103,6 @@ class WebEnv(gymnasium.Env):
             self.actions = action_set
 
         W, H = viewport
-        # render_mode="human" opens a visible window — for watching the agent or solving CAPTCHAs
         self._browser = Browser(engine=engine,
                                 headless=(render_mode != "human"),
                                 viewport=viewport, profile_dir=profile_dir,
@@ -161,91 +160,35 @@ class WebEnv(gymnasium.Env):
         text = str(action.get("text", ""))
         name = self.actions[action_id].name
 
-        # Execute action
+        # Build extra params for actions that need them (e.g. drag)
+        extra = {}
+        for key in ("to_x", "to_y"):
+            if key in action:
+                extra[key] = int(action[key])
+
+        # Capture URL before action for history tracking
+        before_url = self._browser.url
+
+        # Execute via centralized dispatcher
         try:
-            if name == "page.click":
-                self._cursor = np.array([x, y], dtype=np.int32)
-                before = self._browser.url
-                self._run(self._browser.click(x, y))
-                self._run(asyncio.sleep(0.3))
-                if self._browser.url != before:
-                    self._browser._record_history()
-            elif name == "page.double_click":
-                self._cursor = np.array([x, y], dtype=np.int32)
-                self._run(self._browser.page.mouse.dblclick(x, y))
-            elif name == "page.right_click":
-                self._cursor = np.array([x, y], dtype=np.int32)
-                self._run(self._browser.page.mouse.click(x, y, button="right"))
-            elif name == "page.hover":
-                self._cursor = np.array([x, y], dtype=np.int32)
-                self._run(self._browser.page.mouse.move(x, y))
-            elif name == "page.type" and text:
-                self._run(self._browser.type_text(text))
-            elif name == "page.press":
-                self._run(self._browser.press_key(text if text in PRESS_KEYS else "Enter"))
-                self._run(asyncio.sleep(0.3))
-            elif name == "page.hotkey" and text:
-                self._run(self._browser.press_key(text))
-            elif name == "page.clear":
-                self._run(self._browser.select_all_and_replace(""))
-            elif name == "page.select_all":
-                self._run(self._browser.press_key("ControlOrMeta+a"))
-            elif name == "page.copy":
-                self._run(self._browser.press_key("ControlOrMeta+c"))
-            elif name == "page.paste":
-                self._run(self._browser.press_key("ControlOrMeta+v"))
-            elif name == "page.cut":
-                self._run(self._browser.press_key("ControlOrMeta+x"))
-            elif name == "page.undo":
-                self._run(self._browser.press_key("ControlOrMeta+z"))
-            elif name == "page.scroll":
-                delta = int(text) if text.lstrip("-").isdigit() else 300
-                self._run(self._browser.scroll(x, y, delta))
-            elif name == "page.find" and text:
-                self._run(self._browser.press_key("ControlOrMeta+f"))
-                self._run(asyncio.sleep(0.3))
-                self._run(self._browser.type_text(text))
-            elif name.startswith("page.tap") or name.startswith("page.swipe"):
-                self._cursor = np.array([x, y], dtype=np.int32)
-                self._run(self._browser.click(x, y))
-            elif name == "browser.back":
-                self._run(self._browser.page.go_back())
-            elif name == "browser.forward":
-                self._run(self._browser.page.go_forward())
-            elif name == "browser.refresh":
-                self._run(self._browser.page.reload())
-            elif name == "browser.goto" and text:
-                url = text if text.startswith("http") else f"https://{text}"
-                try:
-                    self._run(self._browser.goto(url))
-                except Exception:
-                    pass
-            elif name == "browser.set_cookie" and text:
-                parts = text.split("=", 1)
-                if len(parts) == 2:
-                    self._run(self._browser.set_cookie(parts[0], parts[1]))
-            elif name == "browser.delete_cookie" and text:
-                self._run(self._browser.delete_cookies(text))
-            elif name == "browser.clear_cookies":
-                self._run(self._browser.delete_cookies())
-            elif name == "browser.set_local_storage" and text:
-                parts = text.split("=", 1)
-                if len(parts) == 2:
-                    self._run(self._browser.set_local_storage(parts[0], parts[1]))
-            elif name == "browser.set_session_storage" and text:
-                parts = text.split("=", 1)
-                if len(parts) == 2:
-                    self._run(self._browser.set_session_storage(parts[0], parts[1]))
-            elif name == "browser.clear_storage":
-                self._run(self._browser.clear_storage())
-            elif name == "browser.clear_history":
-                self._browser.clear_history()
-            elif name == "browser.delete_history" and text:
-                self._browser.delete_history_entry(text)
-            elif name == "wait":
-                self._run(asyncio.sleep(0.5))
+            cursor_pos = self._run(execute_action(
+                self._browser, name, x, y, text, extra=extra,
+            ))
+            if cursor_pos is not None:
+                self._cursor = np.array(cursor_pos, dtype=np.int32)
         except Exception:
             pass
+
+        # Post-action timing
+        if name in _NAVIGATION_ACTIONS:
+            self._run(asyncio.sleep(0.3))
+            # Track URL changes from click-triggered navigations
+            if name == "page.click" and self._browser.url != before_url:
+                self._browser.record_history()
+        elif name == "page.find":
+            self._run(asyncio.sleep(0.3))
+        elif name == "wait":
+            self._run(asyncio.sleep(0.5))
 
         # Observe
         obs = self._observe()
@@ -277,7 +220,7 @@ class WebEnv(gymnasium.Env):
         except Exception:
             screenshot = np.zeros((*reversed(self.viewport), 3), dtype=np.uint8)
         try:
-            html = self._run(self._browser.page.content())
+            html = self._run(self._browser.content())
         except Exception:
             html = ""
         try:
@@ -293,7 +236,7 @@ class WebEnv(gymnasium.Env):
         except Exception:
             session_storage = {}
         try:
-            loading = self._run(self._browser.page.evaluate("() => document.readyState")) != "complete"
+            loading = self._run(self._browser.is_loading())
         except Exception:
             loading = False
 
