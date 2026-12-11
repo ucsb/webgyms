@@ -105,6 +105,52 @@ _reg("noop",                "control", (),                                      
 # Helpers
 # ─────────────────────────────────────────────────
 
+# Chrome extension operations. Keep previous action IDs stable.
+CHROME_NATIVE = {"browser.bookmark"}
+for _name, _params, _description in (
+    ("activate_tab", "tab_id", "Activate a tab by its Chrome ID"),
+    ("duplicate_tab", "", "Duplicate the current tab and select the copy"),
+    ("pin_tab", "", "Pin the current tab"),
+    ("unpin_tab", "", "Unpin the current tab"),
+    ("mute_tab", "", "Mute the current tab"),
+    ("unmute_tab", "", "Unmute the current tab"),
+    ("move_tab", "index", "Move the current tab to a zero-based position"),
+    ("move_tab_to_window", "window", "Move the current tab into the specified window"),
+    ("set_zoom", "percent", "Set the tab zoom percentage"),
+    ("group_tab", "title", "Create a named tab group containing the current tab"),
+    ("add_tab_to_group", "group", "Add the current tab to an existing group"),
+    ("ungroup_tab", "", "Remove the active tab from its group"),
+    ("rename_group", "group title", "Rename a tab group"),
+    ("collapse_group", "group", "Collapse a tab group"),
+    ("expand_group", "group", "Expand a tab group"),
+    ("new_window", "", "Open a new Chrome window"),
+    ("switch_window", "window", "Select a window by ID"),
+    ("close_window", "", "Close the active window and select another window"),
+    ("set_window_state", "state", "Set window state to normal, maximized, minimized or fullscreen"),
+    ("resize_window", "width height", "Resize the outer Chrome window in pixels"),
+    ("search_bookmarks", "query", "Find bookmarks and folders by text"),
+    ("new_bookmark_folder", "title", "Create a bookmark folder"),
+    ("rename_bookmark", "bookmark title", "Rename a bookmark or folder"),
+    ("move_bookmark", "bookmark folder", "Move a bookmark into a folder"),
+    ("remove_bookmark", "bookmark", "Remove a bookmark or empty folder"),
+    ("open_bookmark", "bookmark", "Open a bookmarked page in this tab"),
+    ("search_history", "query", "Search the training profile browsing history"),
+    ("download", "url", "Download a web resource into the episode download directory"),
+    ("list_downloads", "", "List recent downloads and their IDs and states"),
+    ("pause_download", "download", "Pause a download"),
+    ("resume_download", "download", "Resume a paused download"),
+    ("cancel_download", "download", "Cancel a download"),
+    ("forget_download", "download", "Remove a download history entry"),
+):
+    _full_name = "browser." + _name
+    _fields = tuple(_P(p, "int" if p in {"index", "percent", "width", "height", "tab_id", "window", "group", "download"} else "str") for p in _params.split())
+    _reg(_full_name, "browser", _fields, _description)
+    CHROME_NATIVE.add(_full_name)
+
+_reg("page.redo", "page", (), "Redo the last edit")
+_reg("page.upload", "page", (_P("file", "str"),), "Choose a file from the configured training upload directory")
+
+
 def by_id(action_id: int) -> Optional[ActionDef]:
     for a in ACTIONS.values():
         if a.id == action_id:
@@ -139,7 +185,7 @@ def describe() -> str:
     return "\n".join(lines)
 
 
-def get_action_info() -> list[dict]:
+def get_action_info(actions=None) -> list[dict]:
     """Return structured info about all available actions.
 
     Each entry contains:
@@ -149,7 +195,7 @@ def get_action_info() -> list[dict]:
     Useful for agents to discover what actions are available and how to use them.
     """
     result = []
-    for a in all_actions():
+    for a in (all_actions() if actions is None else actions):
         params_list = [{"name": p.name, "type": p.type} for p in a.params]
 
         # Build usage example
@@ -165,6 +211,22 @@ def get_action_info() -> list[dict]:
                 example_params["to_y"] = 600
             elif p.name == "delta":
                 example_params["delta"] = 300
+            elif p.name in {"tab_id", "window", "group", "download", "index"}:
+                example_params[p.name] = 1
+            elif p.name in {"bookmark", "folder"}:
+                example_params[p.name] = "1"
+            elif p.name == "state":
+                example_params[p.name] = "normal"
+            elif p.name == "file":
+                example_params[p.name] = "invoice.txt"
+            elif p.name == "title":
+                example_params[p.name] = "Research"
+            elif p.name == "query":
+                example_params[p.name] = "invoice"
+            elif p.name == "percent":
+                example_params[p.name] = 125
+            elif p.name in {"width", "height"}:
+                example_params[p.name] = 800
             elif p.name == "duration":
                 example_params["duration"] = 1000
             elif p.name == "text":

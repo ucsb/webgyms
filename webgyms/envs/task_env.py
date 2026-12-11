@@ -15,6 +15,7 @@ Usage:
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import Any, Optional
 
 import gymnasium
@@ -22,9 +23,9 @@ import numpy as np
 from gymnasium import spaces
 
 from webgyms.browser import Browser
-from webgyms.actions import ActionSpace, BASIC, DESKTOP, MOBILE
+from webgyms.actions import ActionSpace, BASIC, CHROME, DESKTOP, MOBILE
 from webgyms.executor import execute_action
-from webgyms.spaces import WebActionSpace
+from webgyms.spaces import BrowserText, WebActionSpace
 from webgyms.schema import parse_action, action_schema_prompt
 from webgyms.states import EnvironmentState
 from webgyms.tasks.server import FixtureServer
@@ -58,9 +59,14 @@ class WebTaskEnv(gymnasium.Env):
         max_steps: int = 20,
         render_mode: Optional[str] = None,
         action_set: str | ActionSpace = "basic",
+        engine: str = "chrome",
+        upload_dir: Optional[str] = None,
+        download_dir: Optional[str] = None,
         **kwargs,
     ):
         super().__init__()
+        self._engine = engine
+        self._upload_dir, self._download_dir = upload_dir, download_dir
         self._task_gen = task_generator or click_task
         self._difficulty = difficulty
         self.viewport = viewport
@@ -68,7 +74,7 @@ class WebTaskEnv(gymnasium.Env):
         self.render_mode = render_mode
 
         if isinstance(action_set, str):
-            self.actions = {"basic": BASIC, "desktop": DESKTOP, "mobile": MOBILE}[action_set]
+            self.actions = {"basic": BASIC, "chrome": CHROME, "desktop": DESKTOP, "mobile": MOBILE}[action_set]
         else:
             self.actions = action_set
 
@@ -77,12 +83,14 @@ class WebTaskEnv(gymnasium.Env):
 
         self.observation_space = spaces.Dict({
             "screenshot": spaces.Box(0, 255, shape=(H, W, 3), dtype=np.uint8),
-            "html": spaces.Text(max_length=500_000),
-            "url": spaces.Text(max_length=2048),
+            "html": BrowserText(max_length=500_000),
+            "url": BrowserText(max_length=2048),
             "cursor": spaces.Box(low=np.array([0, 0]), high=np.array([W - 1, H - 1]), dtype=np.int32),
             "viewport": spaces.Box(low=np.array([1, 1]), high=np.array([W, H]), dtype=np.int32),
         })
 
+        if self._engine == "chrome":
+            self.observation_space["browser_state"] = BrowserText(max_length=500_000)
         self.action_space = WebActionSpace(self.actions, W, H)
 
         self._browser: Optional[Browser] = None
@@ -111,8 +119,12 @@ class WebTaskEnv(gymnasium.Env):
         # Launch browser + fixture server if needed
         if not self._server:
             self._server = FixtureServer()
+        if self._browser and self._engine == "chrome":
+            self._run(self._browser.close())
+            self._browser = None
         if not self._browser:
             self._browser = Browser(
+                engine=self._engine, upload_dir=self._upload_dir, download_dir=self._download_dir,
                 headless=(self.render_mode != "human"),
                 viewport=self.viewport,
             )
@@ -159,11 +171,7 @@ class WebTaskEnv(gymnasium.Env):
         text = str(action.get("text", ""))
         name = self.actions[action_id].name
 
-        # Build extra params for actions that need them (e.g. drag)
-        extra = {}
-        for key in ("to_x", "to_y"):
-            if key in action:
-                extra[key] = int(action[key])
+        extra = action
 
         # Execute via centralized dispatcher
         cursor_pos = self._run(execute_action(
@@ -238,6 +246,7 @@ class WebTaskEnv(gymnasium.Env):
 
         W, H = self.viewport
         return {
+            **({"browser_state": json.dumps(self._run(self._browser.chrome_state()))} if self._engine == "chrome" else {}),
             "screenshot": screenshot,
             "html": html,
             "url": self._browser.url,

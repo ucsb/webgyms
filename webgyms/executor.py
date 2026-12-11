@@ -13,7 +13,10 @@ execute_action() instead of maintaining their own if/elif chains.
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import TYPE_CHECKING, Optional
+
+from webgyms.actions.registry import ACTIONS, CHROME_NATIVE
 
 if TYPE_CHECKING:
     from webgyms.browser import Browser
@@ -42,6 +45,23 @@ async def execute_action(
         Does NOT sleep — callers handle post-action timing.
     """
     extra = extra or {}
+    if name in CHROME_NATIVE or (browser.engine == "chrome" and name in {"browser.clear_history", "browser.delete_history"}):
+        fields = ACTIONS[name].params
+        if fields and text.startswith("{") and not any(p.name in extra for p in fields):
+            # Fixed-shape Gymnasium dicts can carry multiple named parameters in their text slot.
+            params = json.loads(text)
+            if not isinstance(params, dict) or set(params) != {p.name for p in fields}:
+                raise ValueError(f"Invalid named parameters for {name}")
+        else:
+            params = {p.name: extra.get(p.name, text) for p in fields}
+        await browser.chrome_action(name, params)
+        return None
+    if name == "page.upload":
+        await browser.upload(text)
+        return None
+    if name == "page.redo":
+        await browser.press_key("ControlOrMeta+Shift+z")
+        return None
 
     # ── page.* — mouse ──
     if name == "page.click":
@@ -92,17 +112,16 @@ async def execute_action(
 
     # ── page.* — scroll ──
     elif name == "page.scroll":
-        delta = int(text) if text.lstrip("-").isdigit() else 300
+        delta = int(extra.get("delta", text or 300))
         await browser.scroll(x, y, delta)
     elif name == "page.scroll_h":
-        delta = int(text) if text.lstrip("-").isdigit() else 300
+        delta = int(extra.get("delta", text or 300))
         await browser.scroll_horizontal(x, y, delta)
 
     # ── page.* — find ──
     elif name == "page.find":
         if text:
-            await browser.press_key("ControlOrMeta+f")
-            await browser.type_text(text)
+            await browser.page.evaluate("query => window.find(query, false, false, true)", text)
 
     # ── browser.* — navigation ──
     elif name == "browser.back":
@@ -162,13 +181,10 @@ async def execute_action(
     elif name == "browser.clear_storage":
         await browser.clear_storage()
 
-    # ── browser.* — bookmarks ──
-    elif name == "browser.bookmark":
-        pass
 
     # ── control ──
     elif name == "wait":
-        ms = int(text) if text.lstrip("-").isdigit() else 500
+        ms = int(extra.get("duration", text or 500))
         await asyncio.sleep(max(ms, 0) / 1000.0)
     elif name in ("done", "noop"):
         pass

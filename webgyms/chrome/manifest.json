@@ -1,0 +1,7 @@
+{
+  "manifest_version": 3,
+  "name": "WebGyms training environment",
+  "version": "1.0",
+  "permissions": ["tabs", "tabGroups", "bookmarks", "downloads", "history", "debugger"],
+  "background": {"service_worker": "worker.js"}
+}

@@ -1,6 +1,7 @@
 """
 Browser engine — supports multiple engines, tab management, and human mode.
 
+    browser = Browser()                     # full Chrome for Testing, isolated training profile
     browser = Browser(engine="chromium")     # fast, some sites block
     browser = Browser(engine="firefox")      # better stealth
     browser = Browser(engine="camoufox")     # best stealth
@@ -9,6 +10,8 @@ Browser engine — supports multiple engines, tab management, and human mode.
 
 from __future__ import annotations
 
+import asyncio
+import tempfile
 import io
 import time
 from pathlib import Path
@@ -22,27 +25,33 @@ from statemachine.exceptions import TransitionNotAllowed
 from webgyms.states import BrowserState
 
 
+class ChromeActionError(ValueError):
+    """An agent command rejected by Chrome while its training browser was reachable."""
+
+
 class Browser:
-    """Real browser — Chromium, Firefox, or Camoufox.
+    """Real browser — Chrome for Testing (default), Chromium, Firefox, or Camoufox.
 
     All actions target the **active tab**. Use the tab management methods
     (new_tab, close_tab, switch_tab) to control which tab is active.
     """
 
-    ENGINES = ("chromium", "firefox", "camoufox")
+    ENGINES = ("chrome", "chromium", "firefox", "camoufox")
 
     def __init__(
         self,
-        engine: str = "chromium",
+        engine: str = "chrome",
         headless: bool = True,
         viewport: tuple[int, int] = (1280, 800),
         profile_dir: Optional[str] = None,
         user_agent: Optional[str] = None,
         proxy: Optional[str] = None,
+        upload_dir: Optional[str] = None,
+        download_dir: Optional[str] = None,
     ):
         """
         Args:
-            engine: "chromium", "firefox", or "camoufox"
+            engine: "chrome", "chromium", "firefox", or "camoufox"
             headless: True for training, False for human mode
             viewport: Browser window size (width, height)
             profile_dir: Path to persist cookies/sessions
@@ -58,6 +67,14 @@ class Browser:
         self.viewport = {"width": viewport[0], "height": viewport[1]}
         self.profile_dir = profile_dir
         self.proxy = proxy
+        self._temporary = None
+        self.upload_dir = Path(upload_dir).resolve() if upload_dir else None
+        self.download_dir = Path(download_dir).resolve() if download_dir else None
+        self._worker = None
+        self._target_ids = {}
+        self._choosers = {}
+        self.last_result = None
+        self._chrome_user_agent = user_agent
         self.user_agent = user_agent or (
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
             "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -80,10 +97,118 @@ class Browser:
 
     async def launch(self):
         self._state.send("launch")
-        if self.engine == "camoufox":
-            await self._launch_camoufox()
+        try:
+            if self.engine == "chrome":
+                await self._launch_chrome()
+            elif self.engine == "camoufox":
+                await self._launch_camoufox()
+            else:
+                await self._launch_playwright()
+        except BaseException:
+            await self.close()
+            raise
+
+    async def _launch_chrome(self):
+        """Launch the full Playwright-managed Chrome for Testing with a profile-local extension."""
+        self._temporary = tempfile.TemporaryDirectory(prefix="webgyms-")
+        root = Path(self._temporary.name)
+        extension = Path(__file__).with_name("chrome").resolve()
+        self._pw = await async_playwright().start()
+        downloads = self.download_dir or root / "downloads"
+        downloads.mkdir(parents=True, exist_ok=True)
+        self._context = await self._pw.chromium.launch_persistent_context(
+            self.profile_dir or root / "profile", channel="chromium", headless=self.headless,
+            viewport=self.viewport, user_agent=self._chrome_user_agent, accept_downloads=True,
+            downloads_path=downloads, proxy={"server": self.proxy} if self.proxy else None,
+            args=[f"--disable-extensions-except={extension}", f"--load-extension={extension}"],
+        )
+        suffix = "/worker.js"
+        def is_worker(worker):
+            return worker.url.startswith("chrome-extension://") and worker.url.endswith(suffix)
+        self._worker = next((w for w in self._context.service_workers if is_worker(w)), None)
+        if self._worker is None:
+            self._worker = await self._context.wait_for_event("serviceworker", predicate=is_worker, timeout=10000)
+        self._context.on("page", self._register_chrome_page)
+        for page in self._context.pages:
+            self._register_chrome_page(page)
+        if not self._pages:
+            await self._context.new_page()
+        self._active_idx = 0
+
+    def _register_chrome_page(self, page):
+        if page in self._pages:
+            return
+        self._pages.append(page)
+        page.on("filechooser", lambda chooser: self._choosers.update({page: chooser}))
+        def popup(new_page):
+            self._register_chrome_page(new_page)
+            self._active_idx = self._pages.index(new_page)
+        page.on("popup", popup)
+        def closed():
+            if page in self._pages:
+                idx = self._pages.index(page)
+                self._pages.remove(page)
+                if idx < self._active_idx or self._active_idx >= len(self._pages):
+                    self._active_idx = max(0, self._active_idx - 1)
+            self._target_ids.pop(page, None)
+            self._choosers.pop(page, None)
+        page.on("close", closed)
+
+    async def _target_id(self, page):
+        if page not in self._target_ids:
+            session = await self._context.new_cdp_session(page)
+            try:
+                info = await session.send("Target.getTargetInfo")
+                self._target_ids[page] = info["targetInfo"]["targetId"]
+            finally:
+                await session.detach()
+        return self._target_ids[page]
+
+    async def _chrome_call(self, name, params):
+        if self.engine != "chrome":
+            raise ValueError(f"{name} requires the Chrome training engine")
+        payload = dict(name=name, params=params, target=await self._target_id(self.page))
+        response = await self._worker.evaluate(
+            "async request => { try { return {reply: await webgymsCommand(request)}; }"
+            " catch (error) { return {error: String(error.message || error)}; } }", payload)
+        if "error" in response:
+            raise ChromeActionError(response["error"])
+        return response["reply"]
+
+    async def chrome_action(self, name, params):
+        reply = await self._chrome_call(name, params)
+        self.last_result = reply.get("result")
+        if reply.get("selected"):
+            for _ in range(50):
+                for page in list(self._pages):
+                    if not page.is_closed() and await self._target_id(page) == reply["selected"]:
+                        self._active_idx = self._pages.index(page)
+                        return
+                await asyncio.sleep(.02)
+            raise RuntimeError("Cannot locate the selected Chrome page")
+
+    async def chrome_state(self):
+        state = (await self._chrome_call("state", {}))["result"]
+        indices = {await self._target_id(page): i for i, page in enumerate(self._pages) if not page.is_closed()}
+        for tab in state["tabs"]:
+            tab["index"] = indices.get(tab.pop("target", None))
+        state["last_result"] = self.last_result
+        if self.upload_dir:
+            state["upload_files"] = sorted(p.name for p in self.upload_dir.iterdir()
+                                           if p.is_file() and p.resolve().parent == self.upload_dir)
+        return state
+
+    async def upload(self, filename):
+        if not self.upload_dir or not filename or Path(filename).name != filename:
+            raise ValueError("Select a filename from the configured upload directory")
+        file = (self.upload_dir / filename).resolve()
+        if file.parent != self.upload_dir or not file.is_file():
+            raise ValueError("Unknown training upload fixture")
+        chooser = self._choosers.pop(self.page, None)
+        if chooser:
+            await chooser.set_files(file)
         else:
-            await self._launch_playwright()
+            await self.page.locator('input[type="file"]:focus').set_input_files(file, timeout=1500)
 
     async def _launch_playwright(self):
         self._pw = await async_playwright().start()
@@ -147,6 +272,9 @@ class Browser:
             await self._context.close()
         if self._pw:
             await self._pw.stop()
+        if self._temporary:
+            self._temporary.cleanup()
+            self._temporary = None
         self._pages = []
         self._active_idx = 0
         self._context = self._pw = None
@@ -179,8 +307,9 @@ class Browser:
             page = await self._context.new_page()
         else:
             raise RuntimeError("Browser not launched.")
-        self._pages.append(page)
-        self._active_idx = len(self._pages) - 1
+        if page not in self._pages:
+            self._pages.append(page)
+        self._active_idx = self._pages.index(page)
         if url != "about:blank":
             await self.goto(url)
         return self._active_idx
@@ -196,6 +325,10 @@ class Browser:
         idx = index if index is not None else self._active_idx
         if idx < 0 or idx >= len(self._pages):
             raise IndexError(f"Tab index {idx} out of range (0-{len(self._pages) - 1}).")
+        if self.engine == "chrome":
+            await self._pages[idx].close()
+            await self.page.bring_to_front()
+            return
         page = self._pages.pop(idx)
         await page.close()
         # Adjust active index
@@ -286,7 +419,9 @@ class Browser:
 
     async def select_all_and_replace(self, text: str):
         await self.page.keyboard.press("ControlOrMeta+a")
-        await self.page.keyboard.insert_text(text)
+        await self.page.keyboard.press("Backspace")
+        if text:
+            await self.page.keyboard.insert_text(text)
 
     # ── page actions — scroll ────────────────────
 

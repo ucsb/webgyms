@@ -34,6 +34,16 @@ SAMPLE_URLS = [
 SAMPLE_SCROLLS = ["-300", "-200", "-100", "100", "200", "300", "500"]
 
 
+class BrowserText(spaces.Text):
+    """Unicode text returned by web pages and serialized browser state."""
+
+    def __init__(self, max_length: int):
+        super().__init__(min_length=0, max_length=max_length)
+
+    def contains(self, value):
+        return isinstance(value, str) and len(value) <= self.max_length
+
+
 class WebActionSpace(spaces.Dict):
     """
     Action space that samples realistic browser actions.
@@ -53,7 +63,7 @@ class WebActionSpace(spaces.Dict):
             "type": spaces.Discrete(actions.n),
             "x": spaces.Discrete(width),
             "y": spaces.Discrete(height),
-            "text": spaces.Text(min_length=0, max_length=500),
+            "text": BrowserText(max_length=500),
         })
 
     def sample(self, mask=None) -> dict:

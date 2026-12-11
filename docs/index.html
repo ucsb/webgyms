@@ -6,7 +6,7 @@
 
 <!-- Primary SEO -->
 <title>WebGyms — Gymnasium Browser Environment for Reinforcement Learning Agents</title>
-<meta name="description" content="WebGyms is an open-source, Gymnasium-compatible Python library that provides real browser environments for training reinforcement learning agents. Control Chromium, Firefox, or Camoufox with 45 actions — click, type, scroll, navigate tabs — and observe screenshots, HTML, cookies, and more. Built with Playwright.">
+<meta name="description" content="WebGyms is an open-source, Gymnasium-compatible Python library that provides real browser environments for training reinforcement learning agents. Control Chromium, Firefox, or Camoufox with native browser actions — click, type, scroll, navigate tabs — and observe screenshots, HTML, cookies, and more. Built with Playwright.">
 <meta name="keywords" content="reinforcement learning, browser environment, gymnasium, openai gym, web agent, playwright, browser automation, RL training, web navigation, AI agent, LLM agent, browser control, python, machine learning, deep reinforcement learning, web scraping, browser simulator, multi-tab browser, action space, observation space, reward function, UCSB">
 <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
 <link rel="canonical" href="https://ucsb.github.io/webgyms/">
@@ -19,14 +19,14 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ucsb.github.io/webgyms/">
 <meta property="og:title" content="WebGyms — Browser Environments for RL Agents">
-<meta property="og:description" content="Open-source Gymnasium-compatible Python library for training reinforcement learning agents in real browsers. 45 actions, rich observations, LLM-native, parallel environments.">
+<meta property="og:description" content="Open-source Gymnasium-compatible Python library for training reinforcement learning agents in real browsers. Native Chrome actions, rich observations, LLM-native, parallel environments.">
 <meta property="og:site_name" content="WebGyms">
 <meta property="og:locale" content="en_US">
 
 <!-- Twitter Card -->
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="WebGyms — Browser Environments for RL Agents">
-<meta name="twitter:description" content="Train RL agents in real browsers. Gymnasium-compatible. 45 actions. Screenshots, HTML, cookies. Chromium, Firefox, Camoufox. Open source.">
+<meta name="twitter:description" content="Train RL agents in real browsers. Gymnasium-compatible. Chrome office actions. Screenshots, HTML, cookies. Chromium, Firefox, Camoufox. Open source.">
 
 <!-- Schema.org structured data (hidden, for Google rich results) -->
 <script type="application/ld+json">
@@ -286,11 +286,11 @@ env.close()</code></pre>
     <div class="feature">
       <div class="feature-icon">🌐</div>
       <h3>Real Browser</h3>
-      <p>Chromium, Firefox, or Camoufox via Playwright. The same browser humans use — no simulated DOM.</p>
+      <p>Chrome for Testing by default, with optional Chromium, Firefox, or Camoufox. The same browser humans use — no simulated DOM.</p>
     </div>
     <div class="feature">
       <div class="feature-icon">🎮</div>
-      <h3>45 Actions</h3>
+      <h3>Chrome Actions</h3>
       <p>Click, type, scroll, drag, tabs, cookies, storage, history, bookmarks. Everything a human can do.</p>
     </div>
     <div class="feature">
@@ -425,7 +425,7 @@ env.step(<span style="color:#a5d6ff">'{"action": "wait", "params": {"duration": 
     <span class="dir">webgyms/</span><br>
     &nbsp;&nbsp;<span class="dir">actions/</span> <span class="desc">&mdash; Action definitions, registry, presets</span><br>
     &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">defs.py</span> <span class="desc">&mdash; ParamDef, ActionDef dataclasses</span><br>
-    &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">registry.py</span> <span class="desc">&mdash; 45 action registrations, get_action_info()</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">registry.py</span> <span class="desc">&mdash; action registrations, get_action_info()</span><br>
     &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">space.py</span> <span class="desc">&mdash; ActionSpace class, ALL/DESKTOP/MOBILE/BASIC</span><br>
     &nbsp;&nbsp;<span class="dir">envs/</span> <span class="desc">&mdash; Gymnasium environments</span><br>
     &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">web_env.py</span> <span class="desc">&mdash; Web-v0: real browser, custom reward</span><br>

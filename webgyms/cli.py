@@ -237,7 +237,7 @@ def main():
     # setup
     p_setup = sub.add_parser("setup", help="Open browser for human verification, save session")
     p_setup.add_argument("sites", nargs="+", help="Sites to set up (e.g. reddit.com google.com)")
-    p_setup.add_argument("--engine", default="camoufox", choices=Browser.ENGINES)
+    p_setup.add_argument("--engine", default="chrome", choices=Browser.ENGINES)
     p_setup.add_argument("--profile", default=str(DEFAULT_PROFILE))
     p_setup.add_argument("--remote", action="store_true", help="Remote mode — serve browser over HTTP for headless VMs")
     p_setup.add_argument("--port", type=int, default=8765, help="Port for remote setup (default: 8765)")
@@ -245,7 +245,7 @@ def main():
     # check
     p_check = sub.add_parser("check", help="Test if sites are accessible")
     p_check.add_argument("sites", nargs="+", help="Sites to check")
-    p_check.add_argument("--engine", default="chromium", choices=Browser.ENGINES)
+    p_check.add_argument("--engine", default="chrome", choices=Browser.ENGINES)
     p_check.add_argument("--profile", default=None)
 
     args = parser.parse_args()

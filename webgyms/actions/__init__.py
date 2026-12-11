@@ -9,10 +9,10 @@ Two categories — same as how a human interacts with a browser:
 
 from webgyms.actions.defs import ParamDef, ActionDef
 from webgyms.actions.registry import ACTIONS, by_id, all_actions, NUM_ACTIONS, describe, get_action_info
-from webgyms.actions.space import ActionSpace, ALL, DESKTOP, MOBILE, BASIC
+from webgyms.actions.space import ActionSpace, ALL, DESKTOP, CHROME, MOBILE, BASIC
 
 __all__ = [
     "ParamDef", "ActionDef",
     "ACTIONS", "by_id", "all_actions", "NUM_ACTIONS", "describe", "get_action_info",
-    "ActionSpace", "ALL", "DESKTOP", "MOBILE", "BASIC",
+    "ActionSpace", "ALL", "DESKTOP", "CHROME", "MOBILE", "BASIC",
 ]

@@ -33,10 +33,11 @@ Requires Python 3.10+. For best anti-bot stealth: `pip install camoufox`
 
 ## Browser Engines
 
-Choose your trade-off — speed vs stealth:
+The default Chrome engine uses the full Chrome for Testing binary installed by Playwright and a packaged training extension.
 
 ```python
-env = webgyms.make("Web-v0", engine="chromium",  reward_fn=fn)  # fast (default)
+env = webgyms.make("Web-v0", engine="chrome", reward_fn=fn)  # default training environment
+env = webgyms.make("Web-v0", engine="chromium", reward_fn=fn)  # legacy Playwright engine
 env = webgyms.make("Web-v0", engine="firefox",   reward_fn=fn)  # better stealth
 env = webgyms.make("Web-v0", engine="camoufox",  reward_fn=fn)  # best stealth (C++ patched Firefox)
 ```
@@ -181,8 +182,33 @@ for a in actions:
 ```python
 webgyms.BASIC    # 6: page.click, page.type, page.press, page.scroll, browser.goto, done
 webgyms.DESKTOP  # 45: all page + browser + control
-webgyms.ALL      # 45: same (touch shares page.* dispatch)
+webgyms.CHROME   # office and research actions available in the Chrome profile
+webgyms.ALL      # full registry, including legacy engines
+webgyms.get_action_info(webgyms.CHROME)  # names, local IDs, parameter types and examples
 ```
+
+### Chrome office and research tasks
+
+`Web-v0` defaults to the Chrome action preset. A fresh profile is created for each reset unless you supply `profile_dir`. Fixture tasks also use Chrome and retain their basic preset by default. A training run can request `action_set="chrome"` explicitly.
+
+```python
+import json
+import webgyms
+
+env = webgyms.make("Web-v0", reward_fn=my_reward, viewport=(900, 680))
+try:
+    obs, _ = env.reset(options={"url": "https://en.wikipedia.org"})
+    state = json.loads(obs["browser_state"])
+    original_tab = state["tab"]
+    obs, *_ = env.step('{"action":"browser.new_window","params":{}}')
+    obs, *_ = env.step(json.dumps({
+        "action": "browser.activate_tab", "params": {"tab_id": original_tab}
+    }))
+finally:
+    env.close()
+```
+
+The observation includes Chrome tab and window IDs, tab groups, titles, URLs, zoom and the latest native action result. Use the tab index for legacy `browser.switch_tab` and the stable tab ID for `browser.activate_tab`. Use these IDs for cross-window selection, grouping and moving tabs. Bookmark searches return IDs for opening, filing, renaming or removing entries. Downloads expose start, status, pause, resume, cancellation and history removal. Configure `download_dir` to retain downloaded fixtures after the episode. To exercise a file upload, pass an `upload_dir` of fixtures, click the file picker and call `page.upload` with a listed filename. Model JSON accepts named parameters. Fixed-shape Gymnasium action dictionaries can encode native action parameters as a JSON object in the `text` slot. Window bounds and the Gym screenshot viewport are separate settings. Choose the screenshot viewport when constructing each environment.
 
 ### LLM Action Format
 
@@ -284,7 +310,7 @@ envs.close()
 webgyms/
   actions/              # Action definitions, registry, presets
     defs.py             # ParamDef, ActionDef dataclasses
-    registry.py         # 45 action registrations, get_action_info()
+    registry.py         # action registrations, get_action_info()
     space.py            # ActionSpace class, ALL/DESKTOP/MOBILE/BASIC
   envs/                 # Gymnasium environments
     web_env.py          # Web-v0 — real browser, custom reward

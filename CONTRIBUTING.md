@@ -75,7 +75,7 @@ Open an [issue](https://github.com/ucsb/webgyms/issues) with the `enhancement` l
 webgyms/
   actions/              # Action definitions, registry, presets
     defs.py             # ParamDef, ActionDef dataclasses (leaf — zero deps)
-    registry.py         # 45 action registrations, helpers
+    registry.py         # action registrations, helpers
     space.py            # ActionSpace class, presets
   envs/                 # Gymnasium environments
     web_env.py          # Web-v0 — real browser, custom reward

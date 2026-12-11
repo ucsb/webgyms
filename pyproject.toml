@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "webgyms"
-version = "0.5.0"
-description = "Gymnasium-compatible browser environments for reinforcement learning agents. Real browser, 45 actions, LLM-native."
+version = "0.6.0"
+description = "Gymnasium-compatible browser environments for reinforcement learning agents. Chrome browser actions, LLM-native."
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
@@ -24,14 +24,14 @@ classifiers = [
 ]
 dependencies = [
     "gymnasium>=1.0",
-    "playwright>=1.40",
+    "playwright>=1.57",
     "numpy>=1.24",
     "Pillow>=10.0",
     "python-statemachine>=2.0",
 ]
 
 [tool.setuptools.package-data]
-webgyms = ["viewer.html", "tasks/*.json"]
+webgyms = ["viewer.html", "tasks/*.json", "chrome/*.json", "chrome/*.js"]
 
 [project.scripts]
 webgyms = "webgyms.cli:main"

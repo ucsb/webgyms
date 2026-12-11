@@ -44,10 +44,10 @@ class TestActionDef:
 
 class TestRegistry:
     def test_total_actions(self):
-        assert NUM_ACTIONS == 45
+        assert NUM_ACTIONS == len(set(a.name for a in all_actions()))
 
     def test_actions_dict_completeness(self):
-        assert len(ACTIONS) == 45
+        assert len(ACTIONS) == NUM_ACTIONS
 
     def test_all_actions_sorted(self):
         actions = all_actions()
@@ -96,8 +96,8 @@ class TestActionSpace:
     def test_presets(self):
         assert len(ALL) >= 45
         assert len(BASIC) == 6
-        assert len(DESKTOP) == len(ALL)
-        assert len(MOBILE) == len(ALL)
+        assert len(DESKTOP) == 45
+        assert len(MOBILE) == 45
 
     def test_basic_contents(self):
         names = BASIC.names
@@ -157,5 +157,5 @@ class TestActionSpace:
         assert custom[1].id == 1
 
     def test_repr(self):
-        assert "45" in repr(ALL)
+        assert str(len(ALL)) in repr(ALL)
         assert "6" in repr(BASIC)

@@ -82,6 +82,10 @@ def parse_action(output: str, actions: ActionSpace, viewport: tuple[int, int]) -
 
     result = {"type": action_id, "x": x, "y": y, "text": text_val}
 
+    for pd in action_def.params:
+        if pd.type == "str" and pd.name != "text" and pd.name in params:
+            result[pd.name] = str(params[pd.name])
+
     # Extract extra int params beyond x/y (e.g. to_x, to_y for drag)
     for pd in action_def.params:
         if pd.type == "int" and pd.name not in ("x", "y") and pd.name in params:

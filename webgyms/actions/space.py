@@ -14,7 +14,7 @@ from __future__ import annotations
 import numpy as np
 
 from webgyms.actions.defs import ActionDef
-from webgyms.actions.registry import all_actions
+from webgyms.actions.registry import CHROME_NATIVE, all_actions
 
 
 class ActionSpace:
@@ -85,7 +85,13 @@ class ActionSpace:
 
 # ── Presets ──
 ALL = ActionSpace()
-DESKTOP = ActionSpace(categories=["page", "browser", "control"])
-MOBILE = ActionSpace(categories=["page", "browser", "control"])
+# Preserve legacy preset IDs for explicitly selected engines.
+DESKTOP = ActionSpace(names=[a.name for a in ALL if a.name not in CHROME_NATIVE - {"browser.bookmark"}
+                             and a.name not in {"page.redo", "page.upload"}])
+MOBILE = ActionSpace(names=DESKTOP.names)
+CHROME = ActionSpace(names=[a.name for a in ALL if not a.name.startswith(
+    ("page.tap", "page.double_tap", "page.long_press", "page.swipe", "page.pinch",
+     "browser.set_cookie", "browser.delete_cookie", "browser.clear_cookies", "browser.set_local_storage",
+     "browser.set_session_storage", "browser.clear_storage"))])
 BASIC = ActionSpace(names=["page.click", "page.type", "page.press", "page.scroll",
                            "browser.goto", "done"])
